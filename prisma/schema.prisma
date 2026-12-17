@@ -1,0 +1,785 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+enum MemberRole {
+  ADMIN
+  MANAGER
+  ACCOUNT_EXECUTIVE
+  VIEWER
+}
+
+enum PermissionScope {
+  OWN
+  TEAM
+  ORG
+}
+
+enum StageType {
+  OPEN
+  WON
+  LOST
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+enum ForecastCategory {
+  PIPELINE
+  BEST_CASE
+  COMMIT
+  CLOSED
+  OMITTED
+}
+
+enum EnrichmentStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+  NOT_AVAILABLE
+}
+
+enum SourceType {
+  PUBLIC_WEBSITE
+  MANUAL_QUICK_ADD
+  MANUAL
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  RETRYING
+  COMPLETED
+  FAILED
+  NOT_AVAILABLE
+  CANCELLED
+}
+
+enum Extractor {
+  HTML
+  PLAYWRIGHT
+}
+
+enum BuyerRole {
+  CHAMPION
+  DECISION_MAKER
+  INFLUENCER
+  BLOCKER
+  END_USER
+}
+
+enum ActivityType {
+  EMAIL
+  CALL
+  MEETING
+  NOTE
+  SYSTEM_EVENT
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum AlertType {
+  STALLED
+  MISSING_NEXT_STEP
+  OVERDUE_CLOSE
+  SINGLE_THREADED
+}
+
+enum Severity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  OPEN
+  RESOLVED
+}
+
+enum FieldType {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+  URL
+}
+
+enum WorkflowTrigger {
+  DEAL_CREATED
+  STAGE_CHANGED
+  CLOSED_WON
+  CLOSED_LOST
+  STALLED
+  CLOSE_APPROACHING
+  MISSING_NEXT_STEP
+}
+
+enum ExecutionStatus {
+  PENDING
+  RUNNING
+  RETRYING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum EventStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  DEAD
+}
+
+model Organization {
+  id String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(160)
+  slug String @unique @db.VarChar(100)
+  reportingCurrency String @default("USD") @db.Char(3)
+  timezone String @default("UTC")
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inverseOrganizationMember_organization OrganizationMember[] @relation("OrganizationMember_organization")
+  inverseTeam_organization Team[] @relation("Team_organization")
+  inverseTeamMember_organization TeamMember[] @relation("TeamMember_organization")
+  inverseRolePermission_organization RolePermission[] @relation("RolePermission_organization")
+  inversePipeline_organization Pipeline[] @relation("Pipeline_organization")
+  inversePipelineTeam_organization PipelineTeam[] @relation("PipelineTeam_organization")
+  inversePipelineStage_organization PipelineStage[] @relation("PipelineStage_organization")
+  inverseCompany_organization Company[] @relation("Company_organization")
+  inverseCompanyEnrichmentJob_organization CompanyEnrichmentJob[] @relation("CompanyEnrichmentJob_organization")
+  inverseContact_organization Contact[] @relation("Contact_organization")
+  inverseDeal_organization Deal[] @relation("Deal_organization")
+  inverseDealContact_organization DealContact[] @relation("DealContact_organization")
+  inverseDealStageHistory_organization DealStageHistory[] @relation("DealStageHistory_organization")
+  inverseActivity_organization Activity[] @relation("Activity_organization")
+  inverseTask_organization Task[] @relation("Task_organization")
+  inverseDealAlert_organization DealAlert[] @relation("DealAlert_organization")
+  inverseCustomFieldDefinition_organization CustomFieldDefinition[] @relation("CustomFieldDefinition_organization")
+  inverseCustomFieldValue_organization CustomFieldValue[] @relation("CustomFieldValue_organization")
+  inverseWorkflowRule_organization WorkflowRule[] @relation("WorkflowRule_organization")
+  inverseOutboxEvent_organization OutboxEvent[] @relation("OutboxEvent_organization")
+  inverseWorkflowExecutionLog_organization WorkflowExecutionLog[] @relation("WorkflowExecutionLog_organization")
+  inverseNotification_organization Notification[] @relation("Notification_organization")
+  inverseAuditLog_organization AuditLog[] @relation("AuditLog_organization")
+  inverseSalesQuota_organization SalesQuota[] @relation("SalesQuota_organization")
+  inverseIdempotencyRecord_organization IdempotencyRecord[] @relation("IdempotencyRecord_organization")
+  
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique @db.VarChar(254)
+  name String @db.VarChar(160)
+  passwordHash String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inverseSession_user Session[] @relation("Session_user")
+  inverseOrganizationMember_user OrganizationMember[] @relation("OrganizationMember_user")
+  
+}
+
+model Session {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  tokenHash String @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation("Session_user", fields: [userId], references: [id], onDelete: Restrict)
+  
+  @@index([userId, expiresAt])
+}
+
+model OrganizationMember {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  userId String @db.Uuid
+  role MemberRole
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation("OrganizationMember_user", fields: [userId], references: [id], onDelete: Restrict)
+  inverseTeamMember_member TeamMember[] @relation("TeamMember_member")
+  inverseDeal_owner Deal[] @relation("Deal_owner")
+  inverseDealStageHistory_changedBy DealStageHistory[] @relation("DealStageHistory_changedBy")
+  inverseActivity_actor Activity[] @relation("Activity_actor")
+  inverseTask_assignee Task[] @relation("Task_assignee")
+  inverseNotification_member Notification[] @relation("Notification_member")
+  inverseAuditLog_actor AuditLog[] @relation("AuditLog_actor")
+  inverseSalesQuota_owner SalesQuota[] @relation("SalesQuota_owner")
+  inverseIdempotencyRecord_actor IdempotencyRecord[] @relation("IdempotencyRecord_actor")
+  organization Organization @relation("OrganizationMember_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, userId])
+  @@unique([organizationId, id])
+}
+
+model Team {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String @db.VarChar(120)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inverseTeamMember_team TeamMember[] @relation("TeamMember_team")
+  inversePipelineTeam_team PipelineTeam[] @relation("PipelineTeam_team")
+  inverseDeal_team Deal[] @relation("Deal_team")
+  organization Organization @relation("Team_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+}
+
+model TeamMember {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  teamId String @db.Uuid
+  userId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  team Team @relation("TeamMember_team", fields: [organizationId, teamId], references: [organizationId, id], onDelete: Restrict)
+  member OrganizationMember @relation("TeamMember_member", fields: [organizationId, userId], references: [organizationId, userId], onDelete: Restrict)
+  organization Organization @relation("TeamMember_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, teamId, userId])
+  @@index([organizationId, userId])
+  @@unique([organizationId, id])
+}
+
+model RolePermission {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  role MemberRole
+  permission String @db.VarChar(80)
+  scope PermissionScope
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  organization Organization @relation("RolePermission_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, role, permission])
+  @@unique([organizationId, id])
+}
+
+model Pipeline {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String @db.VarChar(120)
+  description String?
+  isDefault Boolean @default(false)
+  isArchived Boolean @default(false)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inversePipelineTeam_pipeline PipelineTeam[] @relation("PipelineTeam_pipeline")
+  inversePipelineStage_pipeline PipelineStage[] @relation("PipelineStage_pipeline")
+  inverseDeal_pipeline Deal[] @relation("Deal_pipeline")
+  organization Organization @relation("Pipeline_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, name])
+  @@index([organizationId, isArchived])
+  @@unique([organizationId, id])
+}
+
+model PipelineTeam {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  pipelineId String @db.Uuid
+  teamId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  pipeline Pipeline @relation("PipelineTeam_pipeline", fields: [organizationId, pipelineId], references: [organizationId, id], onDelete: Restrict)
+  team Team @relation("PipelineTeam_team", fields: [organizationId, teamId], references: [organizationId, id], onDelete: Restrict)
+  organization Organization @relation("PipelineTeam_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, pipelineId, teamId])
+  @@unique([organizationId, id])
+}
+
+model PipelineStage {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  pipelineId String @db.Uuid
+  name String @db.VarChar(100)
+  orderIndex Int
+  defaultProbability Int
+  rottingThresholdDays Int?
+  stageType StageType @default(OPEN)
+  forecastCategory ForecastCategory @default(PIPELINE)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  pipeline Pipeline @relation("PipelineStage_pipeline", fields: [organizationId, pipelineId], references: [organizationId, id], onDelete: Restrict)
+  inverseDeal_stage Deal[] @relation("Deal_stage")
+  inverseDealStageHistory_fromStage DealStageHistory[] @relation("DealStageHistory_fromStage")
+  inverseDealStageHistory_toStage DealStageHistory[] @relation("DealStageHistory_toStage")
+  organization Organization @relation("PipelineStage_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, pipelineId, orderIndex])
+  @@unique([organizationId, pipelineId, id])
+  @@unique([organizationId, id])
+}
+
+model Company {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String @db.VarChar(200)
+  domain String? @db.VarChar(253)
+  normalizedDomain String? @db.VarChar(253)
+  industry String?
+  headquarters String?
+  employeeCount Int?
+  foundingYear Int?
+  description String?
+  notes String?
+  logoUrl String?
+  technologies Json?
+  socialLinks Json?
+  scrapedMetadata Json?
+  manualFields String[] @default([])
+  enrichmentStatus EnrichmentStatus
+  sourceType SourceType
+  isQuickAdd Boolean @default(false)
+  confidenceScore Decimal? @db.Decimal(4, 3)
+  version Int @default(1)
+  lastEnrichedAt DateTime? @db.Timestamptz(3)
+  enrichmentExpiresAt DateTime? @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inverseCompanyEnrichmentJob_company CompanyEnrichmentJob[] @relation("CompanyEnrichmentJob_company")
+  inverseContact_company Contact[] @relation("Contact_company")
+  inverseDeal_company Deal[] @relation("Deal_company")
+  organization Organization @relation("Company_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, deletedAt, name])
+  @@index([organizationId, enrichmentExpiresAt])
+  @@unique([organizationId, id])
+}
+
+model CompanyEnrichmentJob {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  companyId String @db.Uuid
+  domain String @db.VarChar(253)
+  status JobStatus @default(PENDING)
+  attempts Int @default(0)
+  extractor Extractor?
+  httpStatus Int?
+  errorCode String?
+  errorDetails String?
+  durationMs Int?
+  extractionLog Json?
+  resultMetadata Json?
+  startedAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  company Company @relation("CompanyEnrichmentJob_company", fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
+  organization Organization @relation("CompanyEnrichmentJob_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, companyId, createdAt])
+  @@index([status, createdAt])
+  @@unique([organizationId, id])
+}
+
+model Contact {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  companyId String @db.Uuid
+  name String @db.VarChar(160)
+  email String? @db.VarChar(254)
+  title String?
+  phone String?
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  company Company @relation("Contact_company", fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
+  inverseDealContact_contact DealContact[] @relation("DealContact_contact")
+  organization Organization @relation("Contact_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, companyId, deletedAt])
+  @@index([organizationId, email])
+  @@unique([organizationId, id])
+}
+
+model ExchangeRate {
+  id String @id @default(uuid()) @db.Uuid
+  baseCurrency String @db.Char(3)
+  quoteCurrency String @db.Char(3)
+  rate Decimal @db.Decimal(19, 8)
+  provider String
+  effectiveAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  
+  @@unique([baseCurrency, quoteCurrency, effectiveAt, provider])
+  @@index([baseCurrency, quoteCurrency, effectiveAt])
+}
+
+model Deal {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  companyId String @db.Uuid
+  pipelineId String @db.Uuid
+  stageId String @db.Uuid
+  ownerId String @db.Uuid
+  teamId String? @db.Uuid
+  name String @db.VarChar(200)
+  description String?
+  status DealStatus @default(OPEN)
+  forecastCategory ForecastCategory @default(PIPELINE)
+  probability Int
+  probabilityOverride Int?
+  currency String @db.Char(3)
+  reportingCurrency String @db.Char(3)
+  amount Decimal @db.Decimal(19, 4)
+  weightedAmount Decimal @db.Decimal(19, 4)
+  convertedAmount Decimal @db.Decimal(19, 4)
+  weightedConvertedAmount Decimal @db.Decimal(19, 4)
+  exchangeRateUsed Decimal @db.Decimal(19, 8)
+  exchangeRateTimestamp DateTime @db.Timestamptz(3)
+  exchangeRateSource String
+  expectedCloseDate DateTime? @db.Date
+  revisedCloseDate DateTime? @db.Date
+  nextStep String?
+  nextStepDueAt DateTime? @db.Timestamptz(3)
+  healthScore Int @default(100)
+  isStalled Boolean @default(false)
+  lostReason String?
+  reopenedCount Int @default(0)
+  lastStageChangedAt DateTime @default(now()) @db.Timestamptz(3)
+  version Int @default(1)
+  actualCloseAt DateTime? @db.Timestamptz(3)
+  stalledAt DateTime? @db.Timestamptz(3)
+  lastActivityAt DateTime? @db.Timestamptz(3)
+  archivedAt DateTime? @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  company Company @relation("Deal_company", fields: [organizationId, companyId], references: [organizationId, id], onDelete: Restrict)
+  pipeline Pipeline @relation("Deal_pipeline", fields: [organizationId, pipelineId], references: [organizationId, id], onDelete: Restrict)
+  stage PipelineStage @relation("Deal_stage", fields: [organizationId, stageId], references: [organizationId, id], onDelete: Restrict)
+  owner OrganizationMember @relation("Deal_owner", fields: [organizationId, ownerId], references: [organizationId, userId], onDelete: Restrict)
+  team Team? @relation("Deal_team", fields: [organizationId, teamId], references: [organizationId, id], onDelete: Restrict)
+  inverseDealContact_deal DealContact[] @relation("DealContact_deal")
+  inverseDealStageHistory_deal DealStageHistory[] @relation("DealStageHistory_deal")
+  inverseActivity_deal Activity[] @relation("Activity_deal")
+  inverseTask_deal Task[] @relation("Task_deal")
+  inverseDealAlert_deal DealAlert[] @relation("DealAlert_deal")
+  inverseCustomFieldValue_deal CustomFieldValue[] @relation("CustomFieldValue_deal")
+  inverseWorkflowExecutionLog_deal WorkflowExecutionLog[] @relation("WorkflowExecutionLog_deal")
+  inverseNotification_deal Notification[] @relation("Notification_deal")
+  organization Organization @relation("Deal_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, pipelineId, stageId, deletedAt])
+  @@index([organizationId, ownerId, status, deletedAt])
+  @@index([organizationId, status, revisedCloseDate])
+  @@index([organizationId, status, expectedCloseDate])
+  @@index([organizationId, status, actualCloseAt])
+  @@index([organizationId, companyId])
+  @@unique([organizationId, id])
+}
+
+model DealContact {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  dealId String @db.Uuid
+  contactId String @db.Uuid
+  buyerRole BuyerRole
+  isPrimary Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  deal Deal @relation("DealContact_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  contact Contact @relation("DealContact_contact", fields: [organizationId, contactId], references: [organizationId, id], onDelete: Restrict)
+  organization Organization @relation("DealContact_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, dealId, contactId])
+  @@index([organizationId, contactId])
+  @@unique([organizationId, id])
+}
+
+model DealStageHistory {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  dealId String @db.Uuid
+  fromStageId String? @db.Uuid
+  toStageId String @db.Uuid
+  changedById String? @db.Uuid
+  enteredAt DateTime @default(now()) @db.Timestamptz(3)
+  exitedAt DateTime? @db.Timestamptz(3)
+  durationSeconds Int?
+  stageTypeSnapshot StageType
+  amountSnapshot Decimal @db.Decimal(19, 4)
+  ownerIdSnapshot String @db.Uuid
+  reportingCurrency String @db.Char(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  deal Deal @relation("DealStageHistory_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  fromStage PipelineStage? @relation("DealStageHistory_fromStage", fields: [organizationId, fromStageId], references: [organizationId, id], onDelete: Restrict)
+  toStage PipelineStage @relation("DealStageHistory_toStage", fields: [organizationId, toStageId], references: [organizationId, id], onDelete: Restrict)
+  changedBy OrganizationMember? @relation("DealStageHistory_changedBy", fields: [organizationId, changedById], references: [organizationId, userId], onDelete: Restrict)
+  organization Organization @relation("DealStageHistory_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, dealId, enteredAt])
+  @@index([organizationId, toStageId, enteredAt])
+  @@unique([organizationId, id])
+}
+
+model Activity {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  dealId String @db.Uuid
+  actorId String? @db.Uuid
+  type ActivityType
+  subject String @db.VarChar(200)
+  body String?
+  metadata Json?
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  deal Deal @relation("Activity_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  actor OrganizationMember? @relation("Activity_actor", fields: [organizationId, actorId], references: [organizationId, userId], onDelete: Restrict)
+  organization Organization @relation("Activity_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, dealId, occurredAt])
+  @@unique([organizationId, id])
+}
+
+model Task {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  dealId String @db.Uuid
+  assigneeId String @db.Uuid
+  title String @db.VarChar(200)
+  description String?
+  status TaskStatus @default(OPEN)
+  dueAt DateTime @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  actionKey String?
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  deal Deal @relation("Task_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  assignee OrganizationMember @relation("Task_assignee", fields: [organizationId, assigneeId], references: [organizationId, userId], onDelete: Restrict)
+  organization Organization @relation("Task_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, actionKey])
+  @@index([organizationId, assigneeId, status, dueAt])
+  @@index([organizationId, dealId])
+  @@unique([organizationId, id])
+}
+
+model DealAlert {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  dealId String @db.Uuid
+  type AlertType
+  severity Severity
+  status AlertStatus @default(OPEN)
+  message String
+  resolvedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  deal Deal @relation("DealAlert_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  organization Organization @relation("DealAlert_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, dealId, status])
+  @@unique([organizationId, id])
+}
+
+model CustomFieldDefinition {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  key String @db.VarChar(64)
+  label String @db.VarChar(120)
+  type FieldType
+  options Json?
+  isRequired Boolean @default(false)
+  isActive Boolean @default(true)
+  orderIndex Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inverseCustomFieldValue_field CustomFieldValue[] @relation("CustomFieldValue_field")
+  organization Organization @relation("CustomFieldDefinition_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, key])
+  @@unique([organizationId, id])
+}
+
+model CustomFieldValue {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  dealId String @db.Uuid
+  fieldId String @db.Uuid
+  valueText String?
+  valueNumber Decimal? @db.Decimal(19, 4)
+  valueDate DateTime? @db.Date
+  valueBoolean Boolean?
+  valueJson Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  deal Deal @relation("CustomFieldValue_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  field CustomFieldDefinition @relation("CustomFieldValue_field", fields: [organizationId, fieldId], references: [organizationId, id], onDelete: Restrict)
+  organization Organization @relation("CustomFieldValue_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, dealId, fieldId])
+  @@index([organizationId, fieldId, valueNumber])
+  @@unique([organizationId, id])
+}
+
+model WorkflowRule {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String @db.VarChar(120)
+  trigger WorkflowTrigger
+  conditions Json
+  actions Json
+  version Int @default(1)
+  isActive Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inverseWorkflowExecutionLog_rule WorkflowExecutionLog[] @relation("WorkflowExecutionLog_rule")
+  organization Organization @relation("WorkflowRule_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, trigger, isActive])
+  @@unique([organizationId, id])
+}
+
+model OutboxEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  eventType String
+  aggregateId String @db.Uuid
+  payload Json
+  status EventStatus @default(PENDING)
+  attempts Int @default(0)
+  availableAt DateTime @default(now()) @db.Timestamptz(3)
+  leaseUntil DateTime? @db.Timestamptz(3)
+  leaseToken String? @db.Uuid
+  processedAt DateTime? @db.Timestamptz(3)
+  lastError String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  inverseWorkflowExecutionLog_event WorkflowExecutionLog[] @relation("WorkflowExecutionLog_event")
+  organization Organization @relation("OutboxEvent_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([status, availableAt])
+  @@index([organizationId, createdAt, id])
+  @@unique([organizationId, id])
+}
+
+model WorkflowExecutionLog {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  ruleId String @db.Uuid
+  eventId String @db.Uuid
+  dealId String @db.Uuid
+  ruleVersion Int
+  ruleSnapshot Json
+  status ExecutionStatus @default(PENDING)
+  attempts Int @default(0)
+  actionResults Json?
+  errorDetails String?
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  rule WorkflowRule @relation("WorkflowExecutionLog_rule", fields: [organizationId, ruleId], references: [organizationId, id], onDelete: Restrict)
+  event OutboxEvent @relation("WorkflowExecutionLog_event", fields: [organizationId, eventId], references: [organizationId, id], onDelete: Restrict)
+  deal Deal @relation("WorkflowExecutionLog_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  organization Organization @relation("WorkflowExecutionLog_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, ruleId, eventId])
+  @@index([organizationId, status, createdAt])
+  @@unique([organizationId, id])
+}
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  userId String @db.Uuid
+  dealId String @db.Uuid
+  message String
+  actionKey String?
+  readAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  member OrganizationMember @relation("Notification_member", fields: [organizationId, userId], references: [organizationId, userId], onDelete: Restrict)
+  deal Deal @relation("Notification_deal", fields: [organizationId, dealId], references: [organizationId, id], onDelete: Restrict)
+  organization Organization @relation("Notification_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, actionKey])
+  @@index([organizationId, userId, readAt, createdAt])
+  @@unique([organizationId, id])
+}
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  actorId String? @db.Uuid
+  entityType String
+  entityId String @db.Uuid
+  action String
+  changes Json
+  requestId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  actor OrganizationMember? @relation("AuditLog_actor", fields: [organizationId, actorId], references: [organizationId, userId], onDelete: Restrict)
+  organization Organization @relation("AuditLog_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@index([organizationId, entityType, entityId, createdAt])
+  @@index([organizationId, createdAt])
+  @@unique([organizationId, id])
+}
+
+model SalesQuota {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  ownerId String @db.Uuid
+  periodStart DateTime @db.Date
+  periodEnd DateTime @db.Date
+  currency String @db.Char(3)
+  targetAmount Decimal @db.Decimal(19, 4)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  owner OrganizationMember @relation("SalesQuota_owner", fields: [organizationId, ownerId], references: [organizationId, userId], onDelete: Restrict)
+  organization Organization @relation("SalesQuota_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, ownerId, periodStart, periodEnd])
+  @@unique([organizationId, id])
+}
+
+model IdempotencyRecord {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  actorId String @db.Uuid
+  key String @db.VarChar(128)
+  requestHash String
+  response Json
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  actor OrganizationMember @relation("IdempotencyRecord_actor", fields: [organizationId, actorId], references: [organizationId, userId], onDelete: Restrict)
+  organization Organization @relation("IdempotencyRecord_organization", fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  @@unique([organizationId, actorId, key])
+  @@index([expiresAt])
+  @@unique([organizationId, id])
+}
+
