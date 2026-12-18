@@ -26,14 +26,14 @@ async function main(){
   for(const [role,name] of Object.entries(roles)){
    const p=await tx.permissionProfile.create({data:{organizationId:org.id,name,presetRole:role,grants:grants(role)}})
    if(role==='ADMIN')admin=p
-   for(const [permission,scope] of Object.entries(grants(role)))if(scope!=='NONE')await tx.rolePermission.create({data:{organizationId:org.id,role,permission,scope}})
+   await tx.rolePermission.createMany({data:Object.entries(grants(role)).filter(([,scope])=>scope!=='NONE').map(([permission,scope])=>({organizationId:org.id,role,permission,scope}))})
   }
   await tx.organizationMember.create({data:{organizationId:org.id,userId:user.id,role:'ADMIN',profileId:admin.id}})
   const pipeline=await tx.pipeline.create({data:{organizationId:org.id,name:'Default pipeline',isDefault:true}})
   const stages=[['Meeting Booked',10,'OPEN','PIPELINE'],['Qualified',25,'OPEN','PIPELINE'],['Proposal Sent',50,'OPEN','BEST_CASE'],['Negotiation',75,'OPEN','COMMIT'],['Closed Won',100,'WON','CLOSED'],['Closed Lost',0,'LOST','OMITTED']]
-  for(const [i,[name,prob,type,category]] of stages.entries())await tx.pipelineStage.create({data:{organizationId:org.id,pipelineId:pipeline.id,name,orderIndex:i,defaultProbability:prob,stageType:type,forecastCategory:category}})
+  await tx.pipelineStage.createMany({data:stages.map(([name,prob,type,category],i)=>({organizationId:org.id,pipelineId:pipeline.id,name,orderIndex:i,defaultProbability:prob,stageType:type,forecastCategory:category}))})
   await tx.auditLog.create({data:{organizationId:org.id,actorId:user.id,entityType:'Organization',entityId:org.id,action:'WORKSPACE_BOOTSTRAPPED',changes:{},requestId:randomBytes(16).toString('hex')}})
- })
+ },{maxWait:15000,timeout:60000})
  console.log('Workspace created. Sign in using the supplied administrator credentials.')
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>db.$disconnect())
