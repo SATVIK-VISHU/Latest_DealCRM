@@ -5,7 +5,7 @@ import { validateGrants, preset, type Grants, type Capability, scopes } from './
 import type { MemberRole } from '@prisma/client'
 
 export const SESSION='dw_session', ORG='dw_org'
-export class HttpError extends Error { constructor(public status:number,message:string){super(message)} }
+export class HttpError extends Error { constructor(public status:number,message:string,public details?:Record<string,unknown>){super(message)} }
 export function checkOrigin(req:NextRequest) {
  const origin=req.headers.get('origin')
  const expected=process.env.APP_URL ? new URL(process.env.APP_URL).origin : req.nextUrl.origin
@@ -59,11 +59,11 @@ export async function throttle(key:string,limit=10) {
  } else if(row.count>limit) throw new HttpError(429,'Too many attempts. Try again in 15 minutes.')
 }
 export function publicContext(ctx:Context) {
- return {user:{id:ctx.user.id,name:ctx.user.name,email:ctx.user.email},organization:{id:ctx.organizationId,name:ctx.member.organization.name,defaultDealCurrency:ctx.member.organization.defaultDealCurrency},
+ return {user:{id:ctx.user.id,name:ctx.user.name,email:ctx.user.email},organization:{id:ctx.organizationId,name:ctx.member.organization.name,defaultDealCurrency:ctx.member.organization.defaultDealCurrency,reportingCurrency:ctx.member.organization.reportingCurrency},
   memberships:ctx.memberships,grants:ctx.grants,admin:['members.manage','profiles.manage','teams.manage'].some(c=>ctx.grants[c as Capability]==='ORG')}
 }
 export function errorResponse(e:unknown) {
- if(e instanceof HttpError) return NextResponse.json({error:e.message},{status:e.status})
+ if(e instanceof HttpError) return NextResponse.json({error:e.message,...e.details},{status:e.status})
  console.error('Identity request failed',e instanceof Error ? e.name : 'unknown')
  return NextResponse.json({error:'Request could not be completed'},{status:500})
 }

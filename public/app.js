@@ -1,16 +1,14 @@
 const icons={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',deal:'M3 7h18v14H3z M8 7V4h8v3 M3 12h18',trend:'M3 18l6-7 4 4 8-10 M15 5h6v6',chart:'M4 20V10 M10 20V4 M16 20v-8 M22 20H2',task:'M4 4h16v16H4z M8 12l3 3 6-7',bolt:'M13 2L4 14h7l-1 8 10-13h-8z',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',bell:'M5 17h14l-2-4V9a5 5 0 0 0-10 0v4z M10 20h4',plus:'M12 4v16 M4 12h16',table:'M3 4h18v16H3z M3 9h18 M9 9v11',board:'M3 4h18v16H3z M9 4v16 M15 4v16',filter:'M3 6h18 M6 12h12 M9 18h6',chev:'M7 10l5 5 5-5',close:'M5 5l14 14 M19 5L5 19',menu:'M3 6h18 M3 12h18 M3 18h18',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l4 2',user:'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M4 21v-3a8 8 0 0 1 16 0v3',note:'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5'};
 const I=n=>'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="'+(icons[n]||icons.grid)+'"/></svg>';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n||0);
+const money=(n,c)=>new Intl.NumberFormat('en-US',{style:'currency',currency:c||db?.reportingCurrency||'USD',maximumFractionDigits:2}).format(n||0);
 const initials=s=>String(s).split(' ').map(v=>v[0]).slice(0,2).join('').toUpperCase();
 const date=s=>s?new Date(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
 let railCollapsed=false;
 let db, page='Overview', detail=null, view='table', tab='Overview', query='', stageFilter='', sort='Created date', filters=false, selected=new Set(), globalQuery='';
 const nav=[['Overview','grid'],['Deals','deal'],['Forecast','trend'],['Analytics','chart'],['Tasks','task'],['Automation','bolt']];
 const settings=[['Pipelines','settings'],['Custom fields','note'],['Team & permissions','user'],['Organization','grid']];
-const btn=(label,icon,fn,cls='')=>['Create deal','Edit deal','Import CSV','Log activity','Add task'].includes(label)&&identity
- ?'<button disabled title="Deal editing is planned for Phase 2" class="'+cls+'">'+(icon?I(icon):'')+label+'</button>'
- :'<button class="'+cls+'" onclick="'+fn+'">'+(icon?I(icon):'')+label+'</button>';
+const btn=(label,icon,fn,cls='')=>'<button class="'+cls+'" onclick="'+fn+'">'+(icon?I(icon):'')+label+'</button>';
 const pill=s=>'<span class="pill '+(s==='Closed Won'?'green':s==='Closed Lost'?'red':s==='Negotiation'?'amber':'')+'">'+esc(s)+'</span>';
 const co=s=>'<span class="company"><span class="co">'+esc(s[0]||'?')+'</span>'+esc(s)+'</span>';
 const owner=s=>'<span class="owner"><span class="avatar">'+esc(initials(s))+'</span>'+esc(s)+'</span>';
@@ -36,7 +34,7 @@ return '<div class="tablewrap"><table><thead><tr><th><input type="checkbox" aria
 function searchDeals(v){query=v;document.getElementById('results').innerHTML=results(filtered())}
 function selectAll(v){selected=v?new Set(filtered().map(d=>d.id)):new Set();document.getElementById('results').innerHTML=results(filtered())}
 function toggleStages(){filters=true;render()}
-function render(){if(!db)return;document.getElementById('app').innerHTML=shell(detail?workspace():page==='Deals'?dealPage():other())}
+function render(){if(!db)return;document.getElementById('app').innerHTML=shell(detail?workspace():page==='Deals'?dealPage():other());if(detail)renderTimelineControls()}
 async function command(c){let r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});let j=await r.json();if(!r.ok)throw Error(j.error);db=j;return j}
 function toast(s){let el=document.createElement('div');el.className='toast';el.textContent=s;document.body.append(el);setTimeout(()=>el.remove(),3000)}
 let previousFocus=null;
@@ -87,7 +85,7 @@ function analytics(){
  const won=db.deals.filter(d=>d.stage===4),lost=db.deals.filter(d=>d.stage===5);
  return metrics([['Won revenue',money(sum(won))],['Win rate',won.length+lost.length?Math.round(100*won.length/(won.length+lost.length))+'%':'—'],['Total deals',db.deals.length],['Average won',won.length?money(sum(won)/won.length):'—']])+pipelinePanel()
 }
-function other(){
+function legacyOther(){
 if(page==='Team & permissions')return adminPage();
 if(page==='Organization')return accountPage();
 if(['Forecast','Analytics','Tasks','Automation','Pipelines','Custom fields'].includes(page)){
@@ -117,7 +115,6 @@ document.addEventListener('keydown',e=>{
  }
  if(e.key==='Escape')document.getElementById('side')?.classList.remove('open');
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('global')?.focus()}if(e.key==='Escape'){closeDrawer();document.getElementById('searchResults')?.remove()}});
-bootstrap();
 
 
 let identity=null,adminData=null;
@@ -152,7 +149,7 @@ async function signOut(all=false){
 async function switchOrg(id){
  try{await identityCall('switch',{organizationId:id});adminData=null;db=null;closeDrawer();history.replaceState({},'','/overview');await bootstrap()}catch(e){toast(e.message)}
 }
-function accountPage(){
+function legacyAccountPage(){
  if(!identity)return '';
  return '<div class="heading"><h1>Workspace account</h1></div><section class="panel"><h2>'+esc(identity.user.name)+'</h2><p class="sub">'+esc(identity.user.email)+'</p><div class="sectiontitle" style="margin-top:20px"><h2>Workspaces</h2></div>'+identity.memberships.map(m=>'<div class="record-line"><strong>'+esc(m.name)+'</strong>'+(m.id===identity.organization.id?'<span class="pill">Current</span>':'<button onclick="switchOrg(\''+m.id+'\')">Switch</button>')+'</div>').join('')+'<div class="property"><span>Default deal currency</span><strong>'+esc(identity.organization.defaultDealCurrency)+'</strong></div>'+(identity.grants['currency.manage']==='ORG'?btn('Change currency','','currencyForm()'):'')+'<div class="actions" style="margin-top:20px">'+btn('Sign out','','signOut()')+btn('Sign out all sessions','','signOut(true)')+'</div></section>';
 }
@@ -214,3 +211,5 @@ async function saveCurrency(f){
  try{await identityCall('currency',{currency:String(new FormData(f).get('currency')).toUpperCase()});closeDrawer();await bootstrap();go('Organization');toast('Currency updated')}
  catch(e){document.getElementById('formError').textContent=e.message}
 }
+
+const phaseScript=document.createElement('script');phaseScript.src='/phase2.js?v=1';document.head.append(phaseScript);

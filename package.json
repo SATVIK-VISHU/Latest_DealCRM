@@ -15,10 +15,12 @@
     "db:generate": "prisma generate",
     "db:seed": "node --env-file-if-exists=.env scripts/seed.cjs",
     "typecheck": "tsc --noEmit",
-    "lint": "node --check public/app.js",
+    "lint": "node --check public/app.js && node --check public/phase2.js",
     "test:postgres": "node tests/postgres.test.cjs",
     "postinstall": "prisma generate",
-    "test:postgres:local": "node --env-file=.env scripts/verify-postgres.cjs"
+    "test:postgres:local": "node --env-file=.env scripts/verify-postgres.cjs",
+    "test:phase2:ui": "node tests/phase2-ui.cjs",
+    "test:phase2:local": "node --env-file=.env scripts/verify-phase2.cjs"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

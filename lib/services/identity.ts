@@ -90,13 +90,16 @@ export async function POST(req:NextRequest,{params}:Params) {
   }
   if(action==='currency') {
    requireCapability(ctx,'currency.manage')
-   const v=parse(z.object({currency:z.string().length(3)}).strict(),data)
+  const v=parse(z.object({currency:z.string().length(3),reportingCurrency:z.string().length(3).optional()}).strict(),data)
    const allowed=Intl.supportedValuesOf('currency')
-   if(!allowed.includes(v.currency)) throw new HttpError(400,'Unsupported currency')
-   await prisma.$transaction([
-    prisma.organization.update({where:{id:ctx.organizationId},data:{defaultDealCurrency:v.currency}}),
-    prisma.auditLog.create({data:auditData(ctx,'DEFAULT_CURRENCY_CHANGED',ctx.organizationId,{currency:v.currency})})
-   ])
+  if(!allowed.includes(v.currency)||(v.reportingCurrency&&!allowed.includes(v.reportingCurrency))) throw new HttpError(400,'Unsupported currency')
+  await prisma.$transaction(async tx=>{
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'pipeline:'+ctx.organizationId}, 0))`
+    const org=await tx.organization.findUniqueOrThrow({where:{id:ctx.organizationId}})
+    if(v.reportingCurrency&&v.reportingCurrency!==org.reportingCurrency&&await tx.deal.count({where:{organizationId:ctx.organizationId}})) throw new HttpError(409,'Reporting currency cannot change after deals exist')
+    await tx.organization.update({where:{id:ctx.organizationId},data:{defaultDealCurrency:v.currency,reportingCurrency:v.reportingCurrency}})
+    await tx.auditLog.create({data:auditData(ctx,'DEFAULT_CURRENCY_CHANGED',ctx.organizationId,{...v})})
+  })
    return NextResponse.json({ok:true})
   }
   if(action==='invite') {

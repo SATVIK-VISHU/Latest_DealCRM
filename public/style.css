@@ -217,3 +217,12 @@ a,.link{color:var(--primary);font-weight:600;text-decoration:none;cursor:pointer
 .auth-box img{width:150px;height:auto;display:block;margin:0 0 24px}
 .auth-box form{margin-top:20px}
 .auth-box form button{width:100%}
+
+.stage-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;border-top:1px solid var(--border);padding:16px 0}
+.stage-editor .field{margin:0}
+.stage-editor .actions{grid-column:1/-1;flex-wrap:wrap}
+.formbody label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;margin:8px 0}
+.field input[type=checkbox]{width:15px;height:15px;min-height:0;margin:0}
+.drawer pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.directory .toolbar{padding:12px 16px}
+@media(max-width:480px){.stage-editor{grid-template-columns:1fr}}

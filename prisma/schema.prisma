@@ -159,6 +159,8 @@ model Organization {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   permissionProfiles PermissionProfile[]
   invitations Invitation[]
+  savedViews SavedDealView[]
+  fxRates WorkspaceExchangeRate[]
   inverseOrganizationMember_organization OrganizationMember[] @relation("OrganizationMember_organization")
   inverseTeam_organization Team[] @relation("Team_organization")
   inverseTeamMember_organization TeamMember[] @relation("TeamMember_organization")
@@ -220,6 +222,8 @@ model OrganizationMember {
   role MemberRole
   profileId String? @db.Uuid
   profile PermissionProfile? @relation(fields: [organizationId, profileId], references: [organizationId, id], onDelete: Restrict)
+  savedViews SavedDealView[]
+  closedDeals Deal[] @relation("Deal_closedBy")
   isActive Boolean @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -340,6 +344,7 @@ model PipelineStage {
   organization Organization @relation("PipelineStage_organization", fields: [organizationId], references: [id], onDelete: Restrict)
   
   @@unique([organizationId, pipelineId, orderIndex])
+  @@unique([organizationId, pipelineId, name])
   @@unique([organizationId, pipelineId, id])
   @@unique([organizationId, id])
 }
@@ -470,6 +475,8 @@ model Deal {
   healthScore Int @default(100)
   isStalled Boolean @default(false)
   lostReason String?
+  closedById String? @db.Uuid
+  closedBy OrganizationMember? @relation("Deal_closedBy", fields:[organizationId,closedById], references:[organizationId,userId], onDelete:Restrict)
   reopenedCount Int @default(0)
   lastStageChangedAt DateTime @default(now()) @db.Timestamptz(3)
   version Int @default(1)
@@ -574,6 +581,7 @@ model Task {
   dealId String @db.Uuid
   assigneeId String @db.Uuid
   title String @db.VarChar(200)
+  priority String @default("NORMAL") @db.VarChar(16)
   description String?
   status TaskStatus @default(OPEN)
   dueAt DateTime @db.Timestamptz(3)
@@ -590,6 +598,33 @@ model Task {
   @@index([organizationId, assigneeId, status, dueAt])
   @@index([organizationId, dealId])
   @@unique([organizationId, id])
+}
+
+model SavedDealView {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  ownerId String @db.Uuid
+  name String @db.VarChar(120)
+  shared Boolean @default(false)
+  configuration Json
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  owner OrganizationMember @relation(fields: [organizationId, ownerId], references: [organizationId, userId], onDelete: Restrict)
+  @@index([organizationId, ownerId])
+}
+
+model WorkspaceExchangeRate {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  baseCurrency String @db.Char(3)
+  quoteCurrency String @db.Char(3)
+  rate Decimal @db.Decimal(19,8)
+  effectiveAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  @@unique([organizationId, baseCurrency, quoteCurrency, effectiveAt])
 }
 
 model DealAlert {

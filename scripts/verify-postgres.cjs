@@ -26,5 +26,6 @@ for(const [key,file] of Object.entries({PRISMA_SCHEMA_ENGINE_BINARY:'schema-engi
 console.log('Using isolated database:',name)
 run(process.execPath,[path.join('node_modules','prisma','build','index.js'),'migrate','deploy'],testEnv)
 run(process.execPath,['tests/postgres.test.cjs'],testEnv)
+if(process.env.RUN_PHASE2_TESTS==='yes')run(process.execPath,['tests/phase2-http.cjs'],testEnv)
 if(process.env.RUN_HTTP_SECURITY_TESTS==='yes')run(process.execPath,['tests/security-http.cjs'],testEnv)
 console.log('Test database retained for inspection:',name)
