@@ -152,10 +152,13 @@ model Organization {
   name String @db.VarChar(160)
   slug String @unique @db.VarChar(100)
   reportingCurrency String @default("USD") @db.Char(3)
+  defaultDealCurrency String @default("USD") @db.Char(3)
   timezone String @default("UTC")
   deletedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  permissionProfiles PermissionProfile[]
+  invitations Invitation[]
   inverseOrganizationMember_organization OrganizationMember[] @relation("OrganizationMember_organization")
   inverseTeam_organization Team[] @relation("Team_organization")
   inverseTeamMember_organization TeamMember[] @relation("TeamMember_organization")
@@ -215,6 +218,8 @@ model OrganizationMember {
   organizationId String @db.Uuid
   userId String @db.Uuid
   role MemberRole
+  profileId String? @db.Uuid
+  profile PermissionProfile? @relation(fields: [organizationId, profileId], references: [organizationId, id], onDelete: Restrict)
   isActive Boolean @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -783,3 +788,39 @@ model IdempotencyRecord {
   @@unique([organizationId, id])
 }
 
+
+model PermissionProfile {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  name String @db.VarChar(100)
+  presetRole MemberRole?
+  grants Json
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  members OrganizationMember[]
+  invitations Invitation[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+}
+
+model Invitation {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  email String @db.VarChar(254)
+  profileId String @db.Uuid
+  tokenHash String @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  usedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  profile PermissionProfile @relation(fields: [organizationId, profileId], references: [organizationId, id], onDelete: Restrict)
+  @@index([organizationId, email])
+}
+
+model AuthThrottle {
+  key String @id
+  count Int
+  resetAt DateTime @db.Timestamptz(3)
+}

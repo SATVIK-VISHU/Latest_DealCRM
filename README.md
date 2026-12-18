@@ -1,47 +1,32 @@
 # Deal Workspace
 
-A light, Apollo-inspired sales workspace using the supplied INK IT Solutions logo.
+Phase 1 uses PostgreSQL, Prisma 6 and the authenticated Next.js application. The legacy JSON server is disabled. Deal mutations, reporting and enrichment will be delivered in later phases. Existing deal records can be viewed within the active workspace's permissions.
 
-## Run locally
+## Local setup
 
-Requires Node.js 20 or later.
+Use Node.js 22.6+ (Node 24 recommended) and a new PostgreSQL database.
 
-```sh
-npm run dev
-```
+1. Run npm install.
+2. Copy .env.example to .env and set DATABASE_URL to the pooled runtime connection and DIRECT_DATABASE_URL to the direct migration connection. Set APP_URL to the exact application origin, for example http://localhost:3000.
+3. Run npm run db:generate.
+4. Review prisma/migrations and docs/PHASE1_SCHEMA_DIFF.md. On the new database run npm run db:deploy.
+5. Set SEED_ADMIN_EMAIL, SEED_ADMIN_NAME and a unique SEED_ADMIN_PASSWORD of 12–128 characters in .env. Run npm run db:seed. The seed refuses to overwrite an existing organization or user. Remove the seed password from .env afterward.
+6. Run npm run dev and sign in at http://localhost:3000.
 
-Open http://localhost:3000. The dependency-free local server serves the workspace and API. Changes are persisted in `data.json`, created on the first write. Set `PORT` to use another port.
+Never run the baseline against an existing application database without a reviewed schema diff and backup. No JSON data is imported automatically. See the schema review for mapping requirements.
 
-## Available interactions
+## Identity management
 
-- Deal table and board, search, stage filters, sorting, and CSV import
-- Create and edit deals, move stages using the board or stage selector
-- Deal workspace with activity log, tasks, contacts and change history
-- Overview, forecast and analytics summaries
-- Basic workspace settings and workspace search
+Open Team & permissions to manage members, teams and permission profiles. Invitations produce a single-use link that the administrator must share securely with the intended recipient. Links expire after 72 hours. Users with existing accounts must supply their existing password. The account page provides workspace switching, default currency and session sign-out controls.
 
-CSV columns are `name,company,amount,stage,owner,close`. Stage is a zero-based index.
-
-## Architecture status
-
-The local runtime is a single-user prototype using a JSON file. It does not implement authentication, tenant isolation, role enforcement, PostgreSQL persistence, durable enrichment, production automation, custom-field validation, or the complete reporting and concurrency contracts in the specifications. Do not expose it publicly or use it for sensitive data.
-
-A Next.js App Router shell and API adapters are included. Run `npm run dev:next` for that runtime where child processes are permitted. It currently shares the local JSON service. The Prisma schema and additional SQL constraints were extracted from the architecture PDF for future database integration. The SQL file contains additions to a generated baseline, not a complete executable migration. No database migration has been applied.
+System presets are protected. Custom profiles cannot grant permissions beyond the administrator's own access. Server services enforce membership and permissions. Production requires HTTPS and an exact APP_URL.
 
 ## Verification
 
-```sh
-npm test
-npx tsc --noEmit
-npm run build
-```
+Run npm test, npm run lint, npm run typecheck and npm run build. The unit tests cover permission scopes and password hashing. Database integration tests require a separate disposable PostgreSQL test database.
 
-The local domain tests exercise creation, stage changes, task persistence and input validation. Next.js builds require permission to spawn child processes. Prisma validation may download its platform engine.
+## Vercel
 
-## Vercel preview
+Configure DATABASE_URL, DIRECT_DATABASE_URL and APP_URL in the appropriate Vercel environment. Generate Prisma Client during installation and run reviewed migrations separately against the intended database. Bootstrap the first workspace through a trusted administrative environment. Use a separate database for previews. Never expose seed passwords or connection strings through NEXT_PUBLIC variables.
 
-Import the repository into Vercel and select the Next.js framework preset.
-Use `npm run build` as the build command. The deployed preview is read-only
-and displays seeded sample data. Vercel does not provide durable writable
-project storage, so saving changes requires a database integration.
-Authentication and tenant isolation are also required before using real data.
+The application is not ready for production sign-off until PostgreSQL integration, authorization and browser acceptance tests pass in staging.

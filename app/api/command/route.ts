@@ -1,10 +1,10 @@
-import domain from '../../../domain.cjs'
+import { NextRequest } from 'next/server'
+import { checkOrigin, context, errorResponse, HttpError } from '@/lib/security/session'
 export const runtime='nodejs'
-export async function POST(request:Request){
+export async function POST(req:NextRequest) {
  try {
-  const body=await request.text()
-  if(body.length>100000)return Response.json({error:'Too large'},{status:413})
-  const result=domain.execute(JSON.parse(body))
-  return Response.json(result.data,{status:result.status})
- }catch{return Response.json({error:'Invalid request'},{status:400})}
+  checkOrigin(req)
+  await context(req)
+  throw new HttpError(501,'Deal editing will be enabled with Phase 2 services.')
+ }catch(e){return errorResponse(e)}
 }

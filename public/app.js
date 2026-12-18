@@ -4,20 +4,33 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n||0);
 const initials=s=>String(s).split(' ').map(v=>v[0]).slice(0,2).join('').toUpperCase();
 const date=s=>s?new Date(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'—';
-let db, page='Deals', detail=null, view='table', tab='Overview', query='', stageFilter='', sort='Created date', filters=false, selected=new Set(), globalQuery='';
+let railCollapsed=false;
+let db, page='Overview', detail=null, view='table', tab='Overview', query='', stageFilter='', sort='Created date', filters=false, selected=new Set(), globalQuery='';
 const nav=[['Overview','grid'],['Deals','deal'],['Forecast','trend'],['Analytics','chart'],['Tasks','task'],['Automation','bolt']];
 const settings=[['Pipelines','settings'],['Custom fields','note'],['Team & permissions','user'],['Organization','grid']];
-const btn=(label,icon,fn,cls='')=>'<button class="'+cls+'" onclick="'+fn+'">'+(icon?I(icon):'')+label+'</button>';
+const btn=(label,icon,fn,cls='')=>['Create deal','Edit deal','Import CSV','Log activity','Add task'].includes(label)&&identity
+ ?'<button disabled title="Deal editing is planned for Phase 2" class="'+cls+'">'+(icon?I(icon):'')+label+'</button>'
+ :'<button class="'+cls+'" onclick="'+fn+'">'+(icon?I(icon):'')+label+'</button>';
 const pill=s=>'<span class="pill '+(s==='Closed Won'?'green':s==='Closed Lost'?'red':s==='Negotiation'?'amber':'')+'">'+esc(s)+'</span>';
 const co=s=>'<span class="company"><span class="co">'+esc(s[0]||'?')+'</span>'+esc(s)+'</span>';
 const owner=s=>'<span class="owner"><span class="avatar">'+esc(initials(s))+'</span>'+esc(s)+'</span>';
-function go(p,id=null){page=p;detail=id;tab='Overview';query='';stageFilter='';filters=false;selected.clear();globalQuery='';history.pushState({},'',id?'/deals/'+encodeURIComponent(id):'/'+p.toLowerCase().replaceAll(' ','-'));render()}
-function route(){let parts=location.pathname.split('/').filter(Boolean);page=[...nav,...settings].find(a=>a[0].toLowerCase().replaceAll(' ','-')===parts[0])?.[0]||'Deals';detail=parts[0]==='deals'?parts[1]||null:null;render()}
+function go(p,id=null){document.getElementById('side')?.classList.remove('open');page=p;detail=id;tab='Overview';query='';stageFilter='';filters=false;selected.clear();globalQuery='';if(p==='Team & permissions')loadAdmin();history.pushState({},'',id?'/deals/'+encodeURIComponent(id):'/'+p.toLowerCase().replaceAll(' ','-'));render()}
+function route(){let parts=location.pathname.split('/').filter(Boolean);page=[...nav,...settings].find(a=>a[0].toLowerCase().replaceAll(' ','-')===parts[0])?.[0]||'Overview';detail=parts[0]==='deals'?parts[1]||null:null;render()}
 window.onpopstate=()=>{query='';stageFilter='';route()};
-function shell(content){return '<div class="shell"><aside class="sidebar" id="side"><div class="brand"><img src="/logo.jpeg" alt="INK IT Solutions"></div><div class="nav"><button class="workspace" onclick="go(\'Organization\')"><span class="square">DW</span><span><strong>'+esc(db.settings.organization)+'</strong><span class="sub">Workspace</span></span>'+I('chev')+'</button><div class="navlabel">Workspace</div>'+nav.map(([p,i])=>'<button class="navitem '+(page===p?'active':'')+'" onclick="go(\''+p+'\')">'+I(i)+p+'</button>').join('')+'<div class="navlabel">Settings</div>'+settings.map(([p,i])=>'<button class="navitem '+(page===p?'active':'')+'" onclick="go(\''+p+'\')">'+I(i)+p+'</button>').join('')+'</div><div class="profile"><span class="avatar">SS</span><span><strong>Satvik Srivastava</strong><span class="sub">Workspace admin</span></span></div></aside><main class="main"><header class="top"><button class="mobile iconbtn" onclick="document.getElementById(\'side\').classList.toggle(\'open\')">'+I('menu')+'</button><div class="crumb">Workspace / '+esc(page)+'</div><label class="search">'+I('search')+'<input id="global" placeholder="Search workspace" value="'+esc(globalQuery)+'" oninput="globalSearch(this.value)"><kbd>Ctrl K</kbd></label><button class="iconbtn" title="Notifications" aria-label="Notifications" onclick="notifications()">'+I('bell')+'</button><button class="avatar" title="Profile" onclick="go(\'Organization\')">SS</button></header><div class="content">'+content+'</div></main></div>'}
+function shell(content){return '<div class="shell '+(railCollapsed?'rail-collapsed':'')+'"><aside class="sidebar" id="side"><div class="brand"><img src="/logo.jpeg" alt="INK IT Solutions"></div><div class="nav"><button class="workspace" onclick="go(\'Organization\')"><span class="square">DW</span><span><strong>'+esc(db.settings.organization)+'</strong><span class="sub">Workspace</span></span>'+I('chev')+'</button><div class="navlabel">Workspace</div>'+nav.map(([p,i])=>'<button class="navitem '+(page===p?'active':'')+'" onclick="go(\''+p+'\')">'+I(i)+p+'</button>').join('')+'<div class="navlabel">Settings</div>'+settings.filter(([p])=>p!=='Team & permissions'||identity?.admin).map(([p,i])=>'<button class="navitem '+(page===p?'active':'')+'" onclick="go(\''+p+'\')">'+I(i)+p+'</button>').join('')+'</div><div class="profile"><span class="avatar">'+esc(initials(identity.user.name))+'</span><span><strong>'+esc(identity.user.name)+'</strong><span class="sub">Workspace member</span></span></div></aside><main class="main"><header class="top"><button class="mobile iconbtn" onclick="document.getElementById(\'side\').classList.toggle(\'open\')">'+I('menu')+'</button><button class="rail-toggle iconbtn" aria-label="Toggle navigation" title="Toggle navigation" onclick="toggleRail()">'+I('menu')+'</button><div class="crumb">Workspace / '+esc(page)+'</div><label class="search">'+I('search')+'<input id="global" placeholder="Search workspace" value="'+esc(globalQuery)+'" oninput="globalSearch(this.value)"><kbd>Ctrl K</kbd></label><button class="iconbtn" title="Notifications" aria-label="Notifications" onclick="notifications()">'+I('bell')+'</button><button class="avatar" title="Profile" onclick="go(\'Organization\')">'+esc(initials(identity.user.name))+'</button></header><div class="content">'+content+'</div></main></div>'}
 function metrics(items){return '<div class="metrics">'+items.map(([l,v,i])=>'<div class="metric"><div class="label">'+I(i||'chart')+esc(l)+'</div><b>'+esc(v)+'</b></div>').join('')+'</div>'}
 function filtered(){return db.deals.filter(d=>(!stageFilter||String(d.stage)===stageFilter)&&[d.name,d.company,d.owner].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='Deal name'?a.name.localeCompare(b.name):sort==='Amount'?b.amount-a.amount:0)}
-function dealPage(){let rows=filtered(), open=rows.filter(d=>d.stage<4);return '<div class="heading"><h1>Deals</h1><div class="actions">'+btn('Import CSV','', 'importCSV()')+btn('Create deal','plus','dealForm()','primary')+'</div></div><div class="tabs">'+['Overview','Analytics'].map(t=>'<button class="tab '+(tab===t?'active':'')+'" onclick="tab=\''+t+'\';render()">'+t+'</button>').join('')+'</div>'+(tab==='Analytics'?analytics():(view==='board'?metrics([['Open deals',open.length,'deal'],['Pipeline value',money(open.reduce((s,d)=>s+d.amount,0)),'trend'],['Weighted value',money(open.reduce((s,d)=>s+d.amount*[.1,.25,.5,.75][d.stage],0)),'chart'],['Closed won',money(rows.filter(d=>d.stage===4).reduce((s,d)=>s+d.amount,0)),'task']]):'')+ '<div class="toolbar"><button onclick="toggleStages()">'+I('deal')+' '+(stageFilter?'Stage: '+esc(db.stages[+stageFilter]):'All stages')+' '+I('chev')+'</button><div class="seg">'+['table','board'].map(v=>'<button title="'+v+' view" class="'+(view===v?'active':'')+'" onclick="view=\''+v+'\';render()">'+I(v)+' '+(v==='table'?'Table':'Board')+'</button>').join('')+'</div>'+btn('Filters','filter','filters=!filters;render()')+'<label class="search">'+I('search')+'<input id="dealSearch" placeholder="Search deals" value="'+esc(query)+'" oninput="searchDeals(this.value)"></label><span class="spacer"></span><select aria-label="Sort deals" onchange="sort=this.value;render()">'+['Created date','Deal name','Amount'].map(s=>'<option '+(s===sort?'selected':'')+'>'+s+'</option>').join('')+'</select></div>'+(filters?'<div class="panel"><label>Stage <select onchange="stageFilter=this.value;render()"><option value="">All stages</option>'+db.stages.map((s,i)=>'<option value="'+i+'" '+(String(i)===stageFilter?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label> '+btn('Clear filters','','stageFilter=\'\';query=\'\';filters=false;render()')+'</div>':'')+'<div id="results">'+results(rows)+'</div>')}
+
+function dealPage(){
+ const rows=filtered(),open=openDeals(),weighted=open.reduce((n,d)=>n+d.amount*(stageWeights[d.stage]||0),0);
+ const header='<div class="heading deals-heading"><div><div class="eyebrow">Sales workspace</div><h1>Deals</h1><p class="description">Manage opportunities across your sales pipeline.</p></div><div class="actions">'+btn('Import CSV','','importCSV()')+btn('Create deal','plus','dealForm()','primary')+'</div></div>';
+ const summary='<div class="deal-summary"><div class="summary-item"><span class="summary-label">Open pipeline</span><strong class="num">'+money(sum(open))+'</strong></div><div class="summary-item"><span class="summary-label">Weighted value</span><strong class="num">'+money(weighted)+'</strong></div><div class="summary-item"><span class="summary-label">Open deals</span><strong class="num">'+open.length+'</strong></div><div class="summary-note">USD · All stages</div></div>';
+ const tabs='<div class="tabs">'+['Overview','Analytics'].map(t=>'<button class="tab '+(tab===t?'active':'')+'" onclick="tab=\''+t+'\';render()">'+t+'</button>').join('')+'</div>';
+ if(tab==='Analytics')return header+tabs+analytics();
+ const toolbar='<div class="toolbar"><label class="search">'+I('search')+'<input id="dealSearch" aria-label="Search deals" placeholder="Search deals" value="'+esc(query)+'" oninput="searchDeals(this.value)"></label><button onclick="toggleStages()">'+I('filter')+' '+(stageFilter?'Stage: '+esc(db.stages[+stageFilter]):'All stages')+' '+I('chev')+'</button>'+btn('Filters','filter','filters=!filters;render()')+'<span class="spacer"></span><select aria-label="Sort deals" onchange="sort=this.value;render()">'+['Created date','Deal name','Amount'].map(s=>'<option '+(s===sort?'selected':'')+'>'+s+'</option>').join('')+'</select><div class="seg">'+['table','board'].map(v=>'<button aria-label="'+v+' view" aria-pressed="'+(view===v)+'" class="'+(view===v?'active':'')+'" onclick="view=\''+v+'\';render()">'+I(v)+' '+(v==='table'?'Table':'Board')+'</button>').join('')+'</div></div>';
+ const filterPanel=filters?'<div class="filter-panel"><label>Stage <select onchange="stageFilter=this.value;render()"><option value="">All stages</option>'+db.stages.map((s,i)=>'<option value="'+i+'" '+(String(i)===stageFilter?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label> '+btn('Clear filters','','stageFilter=\'\';query=\'\';filters=false;render()')+'</div>':'';
+ return header+summary+tabs+'<section class="directory"><div class="directory-head"><div><h2>Deal directory</h2><p class="sub">Your opportunity records</p></div><span class="directory-count">'+rows.length+' records</span></div>'+toolbar+filterPanel+'<div id="results">'+results(rows)+'</div></section>';
+}
 function results(rows){if(view==='board')return '<div class="board">'+db.stages.map((s,i)=>'<div class="column" ondragover="event.preventDefault()" ondrop="dropDeal(event,'+i+')"><h3>'+esc(s)+' · '+rows.filter(d=>d.stage===i).length+'</h3>'+rows.filter(d=>d.stage===i).map(d=>'<div class="card" draggable="true" ondragstart="event.dataTransfer.setData(\'text/plain\',\''+d.id+'\')"><button class="link" onclick="go(\'Deals\',\''+d.id+'\')">'+esc(d.name)+'</button><p>'+co(d.company)+'</p><p class="num">'+money(d.amount)+'</p>'+owner(d.owner)+'<select aria-label="Move stage" onchange="move(\''+d.id+'\',this.value)">'+db.stages.map((s,j)=>'<option value="'+j+'" '+(j===i?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></div>').join('')+'</div>').join('')+'</div>';
 return '<div class="tablewrap"><table><thead><tr><th><input type="checkbox" aria-label="Select all visible" onchange="selectAll(this.checked)"></th><th>Deal name</th><th>Company</th><th>Amount</th><th>Stage</th><th>Owner</th><th>Close date</th></tr></thead><tbody>'+rows.map(d=>'<tr><td><input type="checkbox" aria-label="Select deal" '+(selected.has(d.id)?'checked':'')+' onchange="this.checked?selected.add(\''+d.id+'\'):selected.delete(\''+d.id+'\')"></td><td><button class="link" onclick="go(\'Deals\',\''+d.id+'\')">'+esc(d.name)+'</button></td><td>'+co(d.company)+'</td><td class="num">'+money(d.amount)+'</td><td>'+pill(db.stages[d.stage])+'</td><td>'+owner(d.owner)+'</td><td class="num">'+date(d.close)+'</td></tr>').join('')+'</tbody></table>'+(rows.length?'':'<div class="empty"><h3>No deals found</h3>Adjust your search or create a deal.</div>')+'</div><div class="foot"><span>'+rows.length+' deals</span><span>Total '+money(rows.reduce((s,d)=>s+d.amount,0))+'</span></div>'}
 function searchDeals(v){query=v;document.getElementById('results').innerHTML=results(filtered())}
@@ -26,8 +39,18 @@ function toggleStages(){filters=true;render()}
 function render(){if(!db)return;document.getElementById('app').innerHTML=shell(detail?workspace():page==='Deals'?dealPage():other())}
 async function command(c){let r=await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});let j=await r.json();if(!r.ok)throw Error(j.error);db=j;return j}
 function toast(s){let el=document.createElement('div');el.className='toast';el.textContent=s;document.body.append(el);setTimeout(()=>el.remove(),3000)}
-function closeDrawer(){document.getElementById('overlay').innerHTML=''}
-function drawer(title,body,submit,label='Save'){document.getElementById('overlay').innerHTML='<div class="shade"><form class="drawer" role="dialog" aria-modal="true" onsubmit="event.preventDefault();'+submit+'(this)"><div class="drawerhead"><h2>'+esc(title)+'</h2><button type="button" class="iconbtn" aria-label="Close" onclick="closeDrawer()">'+I('close')+'</button></div><div class="formbody">'+body+'<div class="error" id="formError"></div></div><div class="drawerfoot"><button type="button" onclick="closeDrawer()">Cancel</button><button class="primary" type="submit">'+label+'</button></div></form></div>';document.querySelector('.formbody input,.formbody select,.formbody textarea')?.focus()}
+let previousFocus=null;
+function closeDrawer(){
+ const overlay=document.getElementById('overlay');
+ if(!overlay.firstElementChild)return;
+ overlay.innerHTML='';document.querySelector('.shell')?.removeAttribute('inert');previousFocus?.focus();previousFocus=null;
+}
+function toggleRail(){
+ const side=document.getElementById('side');
+ if(window.matchMedia('(max-width:767px)').matches)side.classList.toggle('open');
+ else {railCollapsed=!railCollapsed;document.querySelector('.shell').classList.toggle('rail-collapsed',railCollapsed)}
+}
+function drawer(title,body,submit,label='Save'){previousFocus=document.activeElement;document.querySelector('.shell')?.setAttribute('inert','');document.getElementById('overlay').innerHTML='<div class="shade"><form class="drawer" role="dialog" aria-modal="true" aria-label="'+esc(title)+'" onsubmit="event.preventDefault();'+submit+'(this)"><div class="drawerhead"><h2>'+esc(title)+'</h2><button type="button" class="iconbtn" aria-label="Close" onclick="closeDrawer()">'+I('close')+'</button></div><div class="formbody">'+body+'<div class="error" id="formError"></div></div><div class="drawerfoot"><button type="button" onclick="closeDrawer()">Cancel</button><button class="primary" type="submit">'+label+'</button></div></form></div>';document.querySelector('.formbody input,.formbody select,.formbody textarea')?.focus()}
 const field=(label,name,value='',type='text',required=false)=>'<label class="field">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(required?'required':'')+'></label>';
 function dealForm(id){let d=db.deals.find(d=>d.id===id)||{};drawer(id?'Edit deal':'Create deal',field('Deal name *','name',d.name,'text',true)+field('Company *','company',d.company,'text',true)+field('Amount (USD) *','amount',d.amount??'','number',true)+'<label class="field">Stage<select name="stage">'+db.stages.map((s,i)=>'<option value="'+i+'" '+(i===(d.stage??0)?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label>'+field('Owner','owner',d.owner||'Satvik Srivastava','text',true)+field('Estimated close date','close',d.close,'date')+field('Next step','next',d.next),id?'saveEdit':'saveDeal');window.editId=id}
 async function saveDeal(f){try{let values=Object.fromEntries(new FormData(f));values.stage=+values.stage;await command({action:window.editId?'update':'create',id:window.editId,values});closeDrawer();render();toast('Deal saved')}catch(e){document.getElementById('formError').textContent=e.message}}
@@ -40,9 +63,38 @@ function childPanel(d,kind,title){return '<section class="panel"><div class="sec
 function childForm(kind){let title=kind==='activities'?'Log activity':kind==='tasks'?'Add task':'Add contact';drawer(title,field(kind==='contacts'?'Contact name *':'Title *','name','','text',true)+(kind==='activities'?'<label class="field">Type<select name="type">'+['Note','Call','Email','Meeting'].map(x=>'<option>'+x+'</option>').join('')+'</select></label><label class="field">Notes<textarea name="body"></textarea></label>':kind==='tasks'?field('Due date','due','','date'):field('Email','email','','email')+field('Role','role')), 'saveChild');window.childKind=kind}
 async function saveChild(f){try{await command({action:'child',id:detail,kind:window.childKind,value:Object.fromEntries(new FormData(f))});closeDrawer();render();toast('Entry saved')}catch(e){document.getElementById('formError').textContent=e.message}}
 async function completeTask(id,taskId){try{await command({action:'complete',id,taskId});render();toast('Task updated')}catch(e){toast(e.message)}}
-function analytics(){let won=db.deals.filter(d=>d.stage===4),lost=db.deals.filter(d=>d.stage===5);return metrics([['Won revenue',money(won.reduce((s,d)=>s+d.amount,0)),'trend'],['Win rate',won.length+lost.length?Math.round(100*won.length/(won.length+lost.length))+'%':'—','chart'],['Total deals',db.deals.length,'deal'],['Average won',won.length?money(won.reduce((s,d)=>s+d.amount,0)/won.length):'—','grid']])+ '<div class="panel"><h2>Pipeline composition</h2>'+db.stages.map((s,i)=>{let n=db.deals.filter(d=>d.stage===i).length;return '<div class="property"><span>'+esc(s)+'</span><strong>'+n+' deals</strong></div><div style="height:6px;background:var(--canvas);border-radius:4px"><div style="height:6px;background:var(--primary);border-radius:4px;width:'+(100*n/Math.max(db.deals.length,1))+'%"></div></div>'}).join('')+'</div>'}
-function other(){let heading='<div class="heading"><h1>'+esc(page)+'</h1></div>';
-if(page==='Overview')return '<div class="heading"><h1>Overview</h1>'+btn('Create deal','plus','dealForm()','primary')+'</div>'+analytics()+'<section class="panel"><h2>Recent deals</h2>'+db.deals.slice(0,6).map(d=>'<div class="timeline"><button class="link" onclick="go(\'Deals\',\''+d.id+'\')">'+esc(d.name)+'</button> · '+money(d.amount)+'</div>').join('')+'</section>';
+
+const stageWeights=[.1,.25,.5,.75];
+const openDeals=()=>db.deals.filter(d=>d.stage<4);
+const sum=ds=>ds.reduce((n,d)=>n+Number(d.amount||0),0);
+function pipelinePanel(){
+ const rows=db.stages.map((name,i)=>({name,count:db.deals.filter(d=>d.stage===i).length,value:sum(db.deals.filter(d=>d.stage===i))}));
+ const max=Math.max(1,...rows.map(r=>r.value));
+ return '<section class="panel pipeline-panel"><div class="sectiontitle"><div><h2>Pipeline composition</h2><p class="sub">Deal value by current stage · USD</p></div><button class="quiet" onclick="go(\'Deals\')">View deals</button></div><div class="stage-bars">'+rows.map(r=>'<div class="stage-line"><span>'+esc(r.name)+'</span><div class="bar-track"><div class="bar-fill" style="width:'+(100*r.value/max)+'%"></div></div><strong class="num">'+money(r.value)+'</strong><span class="sub">'+r.count+' deals</span></div>').join('')+'</div></section>'
+}
+function dealLinks(ds,empty){
+ return ds.length?ds.map(d=>'<div class="record-line"><div><button class="link" onclick="go(\'Deals\',\''+d.id+'\')">'+esc(d.name)+'</button><div class="sub">'+esc(d.company)+'</div></div><strong class="num">'+money(d.amount)+'</strong></div>').join(''):'<div class="empty">'+esc(empty)+'</div>'
+}
+function dashboard(){
+ const open=openDeals(), weighted=open.reduce((n,d)=>n+d.amount*(stageWeights[d.stage]||0),0);
+ const upcoming=open.filter(d=>d.close).sort((a,b)=>a.close.localeCompare(b.close)).slice(0,5);
+ const recent=[...db.deals].sort((a,b)=>String(b.history?.[0]?.date||b.created).localeCompare(String(a.history?.[0]?.date||a.created))).slice(0,5);
+ return '<div class="heading dashboard-heading"><div><div class="eyebrow">Workspace overview</div><h1>Sales overview</h1><p class="description">A live view of your pipeline and recent deal activity.</p></div><div class="actions">'+btn('Create deal','plus','dealForm()','primary')+'</div></div>'+
+ '<div class="metrics dashboard-metrics"><div class="metric lead"><div class="label">Open pipeline</div><b>'+money(sum(open))+'</b><span class="sub">'+open.length+' open deals</span></div><div class="metric"><div class="label">Weighted pipeline</div><b>'+money(weighted)+'</b><span class="sub">Stage probability estimate</span></div><div class="metric"><div class="label">Closed won</div><b>'+money(sum(db.deals.filter(d=>d.stage===4)))+'</b><span class="sub">'+db.deals.filter(d=>d.stage===4).length+' deals</span></div><div class="metric"><div class="label">Closed lost</div><b>'+db.deals.filter(d=>d.stage===5).length+'</b><span class="sub">Deals lost</span></div></div>'+
+ pipelinePanel()+'<div class="dashboard-grid"><section class="panel"><div class="sectiontitle"><h2>Upcoming closures</h2></div>'+upcoming.map(d=>'<div class="record-line"><div><button class="link" onclick="go(\'Deals\',\''+d.id+'\')">'+esc(d.name)+'</button><div class="sub">'+esc(d.company)+'</div></div><span class="sub num">'+date(d.close)+'</span></div>').join('')+(upcoming.length?'':'<div class="empty">No closing dates recorded.</div>')+'</section><section class="panel"><div class="sectiontitle"><h2>Recent deals</h2></div>'+dealLinks(recent,'No deals yet.')+'</section></div>'
+}
+function analytics(){
+ const won=db.deals.filter(d=>d.stage===4),lost=db.deals.filter(d=>d.stage===5);
+ return metrics([['Won revenue',money(sum(won))],['Win rate',won.length+lost.length?Math.round(100*won.length/(won.length+lost.length))+'%':'—'],['Total deals',db.deals.length],['Average won',won.length?money(sum(won)/won.length):'—']])+pipelinePanel()
+}
+function other(){
+if(page==='Team & permissions')return adminPage();
+if(page==='Organization')return accountPage();
+if(['Forecast','Analytics','Tasks','Automation','Pipelines','Custom fields'].includes(page)){
+ return '<div class="heading"><h1>'+esc(page)+'</h1></div><section class="panel"><p class="description">This module will be available in a later implementation phase.</p></section>';
+}
+let heading='<div class="heading"><h1>'+esc(page)+'</h1></div>';
+if(page==='Overview')return dashboard();
 if(page==='Analytics'||page==='Forecast')return heading+analytics()+btn('View deals','deal','go(\'Deals\')');
 if(page==='Tasks'){let tasks=db.deals.flatMap(d=>d.tasks.map(t=>({...t,deal:d})));return heading+'<section class="panel">'+(tasks.length?tasks.map(t=>'<div class="timeline">'+esc(t.name)+' · '+esc(t.deal.name)+' · '+date(t.due)+' '+btn(t.done?'Reopen':'Complete','','completeTask(\''+t.deal.id+'\',\''+t.id+'\')')+'</div>').join(''):'<div class="empty"><h3>No tasks yet</h3>Open a deal to add a task.</div>')+'</section>'+btn('View deals','deal','go(\'Deals\')')}
 let key=page==='Pipelines'?'stages':page==='Custom fields'?'fields':page==='Team & permissions'?'teams':page==='Automation'?'rules':'organization';
@@ -55,5 +107,110 @@ function notifications(){drawer('Notifications','<div class="empty"><h3>No notif
 function dismissNotification(){closeDrawer()}
 function importCSV(){drawer('Import deals from CSV','<label class="field">CSV file<input type="file" name="file" accept=".csv,text/csv" required></label><p class="sub">Columns: name, company, amount, stage, owner, close. Stage is a zero-based index.</p>','saveCSV','Import')}
 async function saveCSV(f){try{let text=await new FormData(f).get('file').text();let lines=text.trim().split(/\r?\n/);let keys=lines.shift().split(',').map(s=>s.trim());let count=0;for(let line of lines){let vals=line.split(',');let values=Object.fromEntries(keys.map((k,i)=>[k,vals[i]?.trim()]));values.stage=Number(values.stage||0);await command({action:'create',values});count++}closeDrawer();render();toast(count+' deals imported')}catch(e){document.getElementById('formError').textContent=e.message}}
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('global')?.focus()}if(e.key==='Escape'){closeDrawer();document.getElementById('searchResults')?.remove()}});
-fetch('/api/state').then(r=>r.json()).then(v=>{db=v;route()}).catch(()=>{document.getElementById('app').textContent='Unable to load workspace. Please refresh.'});
+document.addEventListener('keydown',e=>{
+ const dialog=document.querySelector('.drawer');
+ if(e.key==='Tab'&&dialog){
+  const focusable=[...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href]')];
+  const first=focusable[0],last=focusable[focusable.length-1];
+  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}
+  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
+ }
+ if(e.key==='Escape')document.getElementById('side')?.classList.remove('open');
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('global')?.focus()}if(e.key==='Escape'){closeDrawer();document.getElementById('searchResults')?.remove()}});
+bootstrap();
+
+
+let identity=null,adminData=null;
+async function identityCall(action,values){
+ const r=await fetch('/api/identity/'+action,{method:values===undefined?'GET':'POST',headers:values===undefined?{}:{'Content-Type':'application/json'},body:values===undefined?undefined:JSON.stringify(values),cache:'no-store'});
+ const data=await r.json();if(!r.ok)throw Error(data.error||'Request failed');return data;
+}
+async function bootstrap(){
+ try{
+  identity=await identityCall('session');
+  const r=await fetch('/api/state',{cache:'no-store'});const state=await r.json();
+  if(!r.ok)throw Error(state.error||'Workspace unavailable');
+  db=state;route();
+  if(page==='Team & permissions')loadAdmin();
+ }catch(e){showLogin(e.message==='Sign in required'||e.message==='Session expired'?'':e.message)}
+}
+function showLogin(error=''){
+ const invite=new URLSearchParams(location.hash.slice(1)).get('invite');
+ document.getElementById('app').innerHTML='<main class="auth-screen"><div class="auth-box"><img src="/logo.jpeg" alt="INK IT Solutions"><div class="eyebrow">Deal Workspace</div><h1>'+(invite?'Accept invitation':'Sign in')+'</h1><p class="description">'+(invite?'Set up your workspace access.':'Access your sales workspace.')+'</p><form onsubmit="event.preventDefault();submitLogin(this)">'+(invite?field('Full name','name','','text',true):field('Email address','email','','email',true))+field('Password','password','','password',true)+'<div class="error" role="alert">'+esc(error)+'</div><button class="primary" type="submit">'+(invite?'Accept invitation':'Sign in')+'</button></form></div></main>';
+}
+async function submitLogin(form){
+ const button=form.querySelector('button[type=submit]');button.disabled=true;
+ const v=Object.fromEntries(new FormData(form)),invite=new URLSearchParams(location.hash.slice(1)).get('invite');
+ try{await identityCall(invite?'accept-invitation':'login',invite?{token:invite,name:v.name,password:v.password}:v);
+  if(invite)history.replaceState({},'',location.pathname);
+  await bootstrap();
+ }catch(e){form.querySelector('.error').textContent=e.message;button.disabled=false}
+}
+async function signOut(all=false){
+ try{await identityCall(all?'revoke':'logout',{});identity=null;db=null;adminData=null;closeDrawer();history.replaceState({},'','/');showLogin()}catch(e){toast(e.message)}
+}
+async function switchOrg(id){
+ try{await identityCall('switch',{organizationId:id});adminData=null;db=null;closeDrawer();history.replaceState({},'','/overview');await bootstrap()}catch(e){toast(e.message)}
+}
+function accountPage(){
+ if(!identity)return '';
+ return '<div class="heading"><h1>Workspace account</h1></div><section class="panel"><h2>'+esc(identity.user.name)+'</h2><p class="sub">'+esc(identity.user.email)+'</p><div class="sectiontitle" style="margin-top:20px"><h2>Workspaces</h2></div>'+identity.memberships.map(m=>'<div class="record-line"><strong>'+esc(m.name)+'</strong>'+(m.id===identity.organization.id?'<span class="pill">Current</span>':'<button onclick="switchOrg(\''+m.id+'\')">Switch</button>')+'</div>').join('')+'<div class="property"><span>Default deal currency</span><strong>'+esc(identity.organization.defaultDealCurrency)+'</strong></div>'+(identity.grants['currency.manage']==='ORG'?btn('Change currency','','currencyForm()'):'')+'<div class="actions" style="margin-top:20px">'+btn('Sign out','','signOut()')+btn('Sign out all sessions','','signOut(true)')+'</div></section>';
+}
+async function loadAdmin(){
+ if(!identity?.admin)return;
+ try{adminData=await identityCall('admin');if(page==='Team & permissions')render()}catch(e){toast(e.message)}
+}
+function adminPage(){
+ const head='<div class="heading"><h1>Team & permissions</h1></div>';
+ if(!identity?.admin)return head+'<div class="panel">Administrator access required.</div>';
+ if(!adminData)return head+'<div class="panel">Loading team settings…</div>';
+ const {members,profiles,teams,invitations}=adminData;
+ return head+'<section class="panel"><div class="sectiontitle"><h2>Members</h2>'+(identity.grants['members.manage']==='ORG'?btn('Invite member','plus','inviteForm()','primary'):'')+'</div>'+members.map(m=>'<div class="record-line"><div><strong>'+esc(m.user.name)+'</strong><div class="sub">'+esc(m.user.email)+' · '+esc(m.profile?.name||m.role)+' · '+(m.isActive?'Active':'Inactive')+'</div></div>'+btn('Manage','','memberForm(\''+m.userId+'\')')+'</div>').join('')+'</section>'+
+ '<section class="panel"><div class="sectiontitle"><h2>Permission profiles</h2>'+(identity.grants['profiles.manage']==='ORG'?btn('New profile','plus','profileForm()'):'')+'</div>'+profiles.map(p=>'<div class="record-line"><div><strong>'+esc(p.name)+'</strong><div class="sub">'+(p.presetRole?'System preset':'Custom profile')+'</div></div>'+btn(p.presetRole?'View / copy':'Edit','','profileForm(\''+p.id+'\')')+'</div>').join('')+'</section>'+
+ '<section class="panel"><div class="sectiontitle"><h2>Teams</h2>'+(identity.grants['teams.manage']==='ORG'?btn('Add team','plus','teamForm()'):'')+'</div>'+teams.map(t=>'<div class="record-line"><strong>'+esc(t.name)+'</strong>'+btn('Edit','','teamForm(\''+t.id+'\')')+'</div>').join('')+'</section>'+
+ '<section class="panel"><h2>Pending invitations</h2>'+invitations.map(i=>'<div class="record-line">'+esc(i.email)+' <span class="sub">Expires '+date(i.expiresAt)+'</span></div>').join('')+(invitations.length?'':'<div class="empty">No pending invitations.</div>')+'</section>';
+}
+const profileOptions=id=>adminData.profiles.map(p=>'<option value="'+p.id+'" '+(p.id===id?'selected':'')+'>'+esc(p.name)+'</option>').join('');
+function inviteForm(){
+ drawer('Invite member',field('Email address','email','','email',true)+'<label class="field">Permission profile<select name="profileId">'+profileOptions()+'</select></label>','saveInvite','Create invitation');
+}
+async function saveInvite(f){
+ try{const v=Object.fromEntries(new FormData(f)),r=await identityCall('invite',v);
+  const url=location.origin+'/#invite='+r.token;
+  closeDrawer();await loadAdmin();
+  drawer('Invitation link','<p>Share this single-use link securely with the invited member. It expires in 72 hours.</p><label class="field">Invitation link<input readonly value="'+esc(url)+'"></label>','dismissNotification','Done');
+ }catch(e){document.getElementById('formError').textContent=e.message}
+}
+function profileForm(id){
+ const p=adminData.profiles.find(x=>x.id===id);window.editProfile=p;
+ const grants=p?.grants||adminData.profiles.find(x=>x.presetRole==='VIEWER')?.grants||{};
+ drawer(p?.presetRole?'Copy permission profile':'Permission profile',
+ field('Profile name','name',p?.presetRole?p.name+' copy':p?.name||'','text',true)+
+ Object.entries(grants).map(([k,v])=>'<label class="field">'+esc(k)+'<select name="grant:'+esc(k)+'">'+['NONE','OWN','TEAM','ORG'].map(x=>'<option '+(x===v?'selected':'')+'>'+x+'</option>').join('')+'</select></label>').join(''),'saveProfile');
+}
+async function saveProfile(f){
+ try{const v=Object.fromEntries(new FormData(f)),grants={};for(const [k,x] of Object.entries(v))if(k.startsWith('grant:'))grants[k.slice(6)]=x;
+ const p=window.editProfile;await identityCall('profile',{name:v.name,grants,...(p&&!p.presetRole?{id:p.id,version:p.version}:{})});
+ closeDrawer();await loadAdmin();toast('Profile saved')}catch(e){document.getElementById('formError').textContent=e.message}
+}
+function memberForm(id){
+ const m=adminData.members.find(x=>x.userId===id);window.editMember=id;
+ drawer('Manage member','<label class="field">Permission profile<select name="profileId">'+profileOptions(m.profileId)+'</select></label><label class="field"><input type="checkbox" name="active" '+(m.isActive?'checked':'')+'> Active</label>'+
+ adminData.teams.filter(t=>t.isActive).map(t=>'<label class="field"><input type="checkbox" name="team" value="'+t.id+'" '+(m.inverseTeamMember_member.some(x=>x.teamId===t.id)?'checked':'')+'> '+esc(t.name)+'</label>').join(''),'saveMember');
+}
+async function saveMember(f){
+ try{const v=new FormData(f);await identityCall('member',{userId:window.editMember,profileId:v.get('profileId'),isActive:v.has('active'),teamIds:v.getAll('team')});closeDrawer();await loadAdmin();toast('Member updated')}catch(e){document.getElementById('formError').textContent=e.message}
+}
+function teamForm(id){
+ const t=adminData.teams.find(x=>x.id===id);window.editTeam=id;
+ drawer('Team',field('Team name','name',t?.name||'','text',true)+'<label class="field"><input type="checkbox" name="active" '+(!t||t.isActive?'checked':'')+'> Active</label>','saveTeam');
+}
+async function saveTeam(f){
+ try{const v=new FormData(f);await identityCall('team',{...(window.editTeam?{id:window.editTeam}:{}),name:v.get('name'),isActive:v.has('active')});closeDrawer();await loadAdmin();toast('Team saved')}catch(e){document.getElementById('formError').textContent=e.message}
+}
+
+function currencyForm(){drawer('Default deal currency',field('ISO currency code','currency',identity.organization.defaultDealCurrency,'text',true),'saveCurrency')}
+async function saveCurrency(f){
+ try{await identityCall('currency',{currency:String(new FormData(f).get('currency')).toUpperCase()});closeDrawer();await bootstrap();go('Organization');toast('Currency updated')}
+ catch(e){document.getElementById('formError').textContent=e.message}
+}
