@@ -97,7 +97,7 @@ export async function POST(req:NextRequest,{params}:Params) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'pipeline:'+ctx.organizationId}, 0))`
     const org=await tx.organization.findUniqueOrThrow({where:{id:ctx.organizationId}})
     if(v.reportingCurrency&&v.reportingCurrency!==org.reportingCurrency&&await tx.deal.count({where:{organizationId:ctx.organizationId}})) throw new HttpError(409,'Reporting currency cannot change after deals exist')
-    await tx.organization.update({where:{id:ctx.organizationId},data:{defaultDealCurrency:v.currency,reportingCurrency:v.reportingCurrency}})
+    await tx.organization.update({where:{id:ctx.organizationId},data:{defaultDealCurrency:v.currency,reportingCurrency:v.reportingCurrency,enabledCurrencies:[...new Set([...org.enabledCurrencies,v.currency,v.reportingCurrency??org.reportingCurrency])]}})
     await tx.auditLog.create({data:auditData(ctx,'DEFAULT_CURRENCY_CHANGED',ctx.organizationId,{...v})})
   })
    return NextResponse.json({ok:true})

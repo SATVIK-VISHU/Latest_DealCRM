@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/db'
 import { HttpError, type Context, requireCapability } from '@/lib/security/session'
 import { audit, getDeal, pipelineAccess } from './deals'
+import { recordRevision } from './deal-revisions'
 
 type Tx=Prisma.TransactionClient
 const uuid=z.string().uuid()
@@ -71,6 +72,7 @@ async function saveField(tx:Tx,ctx:Context,raw:unknown) {
 async function setField(tx:Tx,ctx:Context,id:string,raw:unknown,expected:number) {
  const d=await getDeal(tx,ctx,id,'deals.edit')
  if(d.version!==expected) return fail(409,'Version conflict. Reload and compare.')
+ await recordRevision(tx,ctx.organizationId,id,null,'BASELINE',true)
  const v=parse(z.object({fieldId:uuid,value:z.unknown()}).strict(),raw)
  const f=await tx.customFieldDefinition.findFirst({where:{id:v.fieldId,organizationId:ctx.organizationId,isActive:true}})
  if(!f) return fail(404,'Field unavailable')
@@ -93,6 +95,7 @@ async function setField(tx:Tx,ctx:Context,id:string,raw:unknown,expected:number)
  }
  const result=await tx.deal.updateMany({where:{id,organizationId:ctx.organizationId,version:expected},data:{version:{increment:1}}})
  if(!result.count) return fail(409,'Version conflict. Reload and compare.')
+ await recordRevision(tx,ctx.organizationId,id,ctx.user.id,'CUSTOM_FIELD_UPDATED')
  await audit(tx,ctx,'Deal',id,'CUSTOM_FIELD_UPDATED',{fieldId:f.id})
  return {id,version:expected+1}
 }
@@ -103,6 +106,7 @@ async function child(tx:Tx,ctx:Context,id:string,kind:string,raw:unknown) {
   const v=parse(activity,raw)
   const a=await tx.activity.create({data:{organizationId:ctx.organizationId,dealId:id,actorId:ctx.user.id,type:v.type,subject:v.subject,body:v.body,occurredAt:v.occurredAt?new Date(v.occurredAt):new Date()}})
   await tx.deal.update({where:{id},data:{lastActivityAt:new Date()}})
+  await tx.outboxEvent.create({data:{organizationId:ctx.organizationId,aggregateId:id,eventType:'ACTIVITY_CREATED',payload:{dealId:id}}})
   await audit(tx,ctx,'Activity',a.id,'ACTIVITY_CREATED',{dealId:id});return {id:a.id}
  }
  if(kind==='task') {
@@ -113,6 +117,7 @@ async function child(tx:Tx,ctx:Context,id:string,kind:string,raw:unknown) {
   await audit(tx,ctx,'Task',t.id,'TASK_CREATED',{dealId:id});return {id:t.id,version:t.version}
  }
  if(kind==='contact') {
+  await recordRevision(tx,ctx.organizationId,id,null,'BASELINE',true)
   const v=parse(z.object({contactId:uuid.optional(),name:name.optional(),email:z.email().max(254).optional(),title:name.optional(),phone:z.string().max(50).optional(),role:z.enum(['CHAMPION','DECISION_MAKER','INFLUENCER','BLOCKER','END_USER']),primary:z.boolean().default(false)}).strict(),raw)
   let contact=v.contactId?await tx.contact.findFirst({where:{id:v.contactId,organizationId:ctx.organizationId,companyId:d.companyId,deletedAt:null}}):null
   if(v.contactId&&!contact) return fail(404,'Contact must belong to the deal company')
@@ -122,6 +127,8 @@ async function child(tx:Tx,ctx:Context,id:string,kind:string,raw:unknown) {
   }
   if(v.primary) await tx.dealContact.updateMany({where:{organizationId:ctx.organizationId,dealId:id},data:{isPrimary:false}})
   const link=await tx.dealContact.create({data:{organizationId:ctx.organizationId,dealId:id,contactId:contact.id,buyerRole:v.role,isPrimary:v.primary}})
+  await tx.outboxEvent.create({data:{organizationId:ctx.organizationId,aggregateId:id,eventType:'CONTACT_LINKED',payload:{dealId:id}}})
+  await bumpContactRevision(tx,ctx,id,d.version,'CONTACT_LINKED')
   await audit(tx,ctx,'DealContact',link.id,'CONTACT_LINKED',{dealId:id});return {id:link.id}
  }
  return fail(400,'Unknown entry type')
@@ -129,6 +136,7 @@ async function child(tx:Tx,ctx:Context,id:string,kind:string,raw:unknown) {
 export async function workspaceCommand(ctx:Context,raw:unknown) {
  const e=parse(z.object({action:z.string(),id:uuid.optional(),values:z.unknown().optional(),expectedVersion:positive.optional()}).strict(),raw)
  return prisma.$transaction(async tx=>{
+  if(['fieldValue','contact','unlink'].includes(e.action))await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended(${ 'pipeline:'+ctx.organizationId }, 0))`
   if(e.action==='pipelinePreview') {
    requireCapability(ctx,'pipelines.manage')
    const v=parse(pipeline,e.values)
@@ -153,9 +161,12 @@ export async function workspaceCommand(ctx:Context,raw:unknown) {
   }
   if(e.action==='unlink'&&e.id) {
    const v=parse(z.object({linkId:uuid}).strict(),e.values)
-   await getDeal(tx,ctx,e.id,'deals.edit')
+   const d=await getDeal(tx,ctx,e.id,'deals.edit')
+   await recordRevision(tx,ctx.organizationId,e.id,null,'BASELINE',true)
    const r=await tx.dealContact.deleteMany({where:{id:v.linkId,organizationId:ctx.organizationId,dealId:e.id}})
    if(!r.count) return fail(404,'Link unavailable')
+   await tx.outboxEvent.create({data:{organizationId:ctx.organizationId,aggregateId:e.id,eventType:'CONTACT_UNLINKED',payload:{dealId:e.id}}})
+   await bumpContactRevision(tx,ctx,e.id,d.version,'CONTACT_UNLINKED')
    await audit(tx,ctx,'DealContact',v.linkId,'CONTACT_UNLINKED',{dealId:e.id});return {id:v.linkId}
   }
   if(e.action==='rate') {
@@ -183,3 +194,9 @@ export async function workspaceCommand(ctx:Context,raw:unknown) {
  },{maxWait:15000,timeout:60000})
 }
 
+
+async function bumpContactRevision(tx:Tx,ctx:Context,id:string,expected:number,reason:string) {
+ const changed=await tx.deal.updateMany({where:{id,organizationId:ctx.organizationId,version:expected},data:{version:{increment:1}}})
+ if(!changed.count)return fail(409,'Deal version conflict. Reload and compare.')
+ await recordRevision(tx,ctx.organizationId,id,ctx.user.id,reason)
+}

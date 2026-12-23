@@ -153,12 +153,14 @@ model Organization {
   slug String @unique @db.VarChar(100)
   reportingCurrency String @default("USD") @db.Char(3)
   defaultDealCurrency String @default("USD") @db.Char(3)
+  enabledCurrencies String[] @default(["USD"])
   timezone String @default("UTC")
   deletedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   permissionProfiles PermissionProfile[]
   invitations Invitation[]
+  dealRevisions DealRevision[]
   savedViews SavedDealView[]
   fxRates WorkspaceExchangeRate[]
   inverseOrganizationMember_organization OrganizationMember[] @relation("OrganizationMember_organization")
@@ -222,6 +224,7 @@ model OrganizationMember {
   role MemberRole
   profileId String? @db.Uuid
   profile PermissionProfile? @relation(fields: [organizationId, profileId], references: [organizationId, id], onDelete: Restrict)
+
   savedViews SavedDealView[]
   closedDeals Deal[] @relation("Deal_closedBy")
   isActive Boolean @default(true)
@@ -393,6 +396,10 @@ model CompanyEnrichmentJob {
   domain String @db.VarChar(253)
   status JobStatus @default(PENDING)
   attempts Int @default(0)
+  generation Int @default(1)
+  availableAt DateTime @default(now()) @db.Timestamptz(3)
+  leaseUntil DateTime? @db.Timestamptz(3)
+  leaseToken String? @db.Uuid
   extractor Extractor?
   httpStatus Int?
   errorCode String?
@@ -409,6 +416,7 @@ model CompanyEnrichmentJob {
   
   @@index([organizationId, companyId, createdAt])
   @@index([status, createdAt])
+  @@index([status, availableAt])
   @@unique([organizationId, id])
 }
 
@@ -472,6 +480,7 @@ model Deal {
   revisedCloseDate DateTime? @db.Date
   nextStep String?
   nextStepDueAt DateTime? @db.Timestamptz(3)
+  healthComputedAt DateTime? @db.Timestamptz(3)
   healthScore Int @default(100)
   isStalled Boolean @default(false)
   lostReason String?
@@ -492,6 +501,7 @@ model Deal {
   stage PipelineStage @relation("Deal_stage", fields: [organizationId, stageId], references: [organizationId, id], onDelete: Restrict)
   owner OrganizationMember @relation("Deal_owner", fields: [organizationId, ownerId], references: [organizationId, userId], onDelete: Restrict)
   team Team? @relation("Deal_team", fields: [organizationId, teamId], references: [organizationId, id], onDelete: Restrict)
+  revisions DealRevision[]
   inverseDealContact_deal DealContact[] @relation("DealContact_deal")
   inverseDealStageHistory_deal DealStageHistory[] @relation("DealStageHistory_deal")
   inverseActivity_deal Activity[] @relation("Activity_deal")
@@ -616,6 +626,7 @@ model SavedDealView {
 }
 
 model WorkspaceExchangeRate {
+  provider String @default("MANUAL")
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   baseCurrency String @db.Char(3)
@@ -694,6 +705,8 @@ model WorkflowRule {
   actions Json
   version Int @default(1)
   isActive Boolean @default(false)
+  createdById String? @db.Uuid
+  activatedById String? @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   inverseWorkflowExecutionLog_rule WorkflowExecutionLog[] @relation("WorkflowExecutionLog_rule")
@@ -709,6 +722,7 @@ model OutboxEvent {
   eventType String
   aggregateId String @db.Uuid
   payload Json
+  dedupeKey String?
   status EventStatus @default(PENDING)
   attempts Int @default(0)
   availableAt DateTime @default(now()) @db.Timestamptz(3)
@@ -722,6 +736,7 @@ model OutboxEvent {
   organization Organization @relation("OutboxEvent_organization", fields: [organizationId], references: [id], onDelete: Restrict)
   
   @@index([status, availableAt])
+  @@unique([organizationId, dedupeKey])
   @@index([organizationId, createdAt, id])
   @@unique([organizationId, id])
 }
@@ -858,4 +873,29 @@ model AuthThrottle {
   key String @id
   count Int
   resetAt DateTime @db.Timestamptz(3)
+}
+
+model FxRefreshRun {
+  id String @id @default(uuid()) @db.Uuid
+  provider String
+  status String
+  detail String?
+  startedAt DateTime @default(now()) @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  @@index([provider, startedAt])
+}
+
+model DealRevision {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  dealId String @db.Uuid
+  version Int
+  actorId String? @db.Uuid
+  reason String
+  snapshot Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  organization Organization @relation(fields:[organizationId], references:[id], onDelete:Restrict)
+  deal Deal @relation(fields:[organizationId,dealId], references:[organizationId,id], onDelete:Restrict)
+  @@unique([organizationId,dealId,version])
+  @@index([organizationId,dealId,createdAt])
 }

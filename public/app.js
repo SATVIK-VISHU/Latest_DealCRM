@@ -212,4 +212,4 @@ async function saveCurrency(f){
  catch(e){document.getElementById('formError').textContent=e.message}
 }
 
-const phaseScript=document.createElement('script');phaseScript.src='/phase2.js?v=1';document.head.append(phaseScript);
+const phaseScript=document.createElement('script');phaseScript.src='/phase2.js?v=1';phaseScript.onload=()=>{const script=document.createElement('script');script.src='/phase3.js?v=2';script.onload=()=>{const revisions=document.createElement('script');revisions.src='/revisions.js?v=1';document.head.append(revisions)};document.head.append(script)};document.head.append(phaseScript);

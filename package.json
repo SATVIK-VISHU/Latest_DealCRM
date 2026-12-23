@@ -15,12 +15,17 @@
     "db:generate": "prisma generate",
     "db:seed": "node --env-file-if-exists=.env scripts/seed.cjs",
     "typecheck": "tsc --noEmit",
-    "lint": "node --check public/app.js && node --check public/phase2.js",
+    "lint": "node --check public/app.js && node --check public/phase2.js && node --check public/phase3.js && node --check scripts/worker.cjs && node --check lib/website-enrichment.cjs && node --check lib/ecb-rates.cjs && node --check public/revisions.js",
     "test:postgres": "node tests/postgres.test.cjs",
     "postinstall": "prisma generate",
     "test:postgres:local": "node --env-file=.env scripts/verify-postgres.cjs",
     "test:phase2:ui": "node tests/phase2-ui.cjs",
-    "test:phase2:local": "node --env-file=.env scripts/verify-phase2.cjs"
+    "test:phase2:local": "node --env-file=.env scripts/verify-phase2.cjs",
+    "worker": "node --env-file-if-exists=.env --experimental-strip-types scripts/worker.cjs",
+    "worker:once": "node --env-file-if-exists=.env --experimental-strip-types scripts/worker.cjs --once",
+    "test:phase3": "node --experimental-strip-types tests/phase3-unit.cjs",
+    "test:phase3:local": "node --env-file=.env scripts/verify-phase3.cjs",
+    "test:phase3:ui": "node tests/phase3-ui.cjs"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

@@ -1,6 +1,6 @@
 # Deal Workspace
 
-Phase 1 uses PostgreSQL, Prisma 6 and the authenticated Next.js application. The legacy JSON server is disabled. Deal mutations, reporting and enrichment will be delivered in later phases. Existing deal records can be viewed within the active workspace's permissions.
+The authenticated Next.js application uses PostgreSQL and Prisma 6 for deals, reporting, enrichment and workflows. A separate worker processes background jobs. See [Phase 3 operations](docs/PHASE3_OPERATIONS.md) for setup and deployment.
 
 ## Local setup
 
@@ -30,3 +30,7 @@ Run npm test, npm run lint, npm run typecheck and npm run build. The unit tests 
 Configure DATABASE_URL, DIRECT_DATABASE_URL and APP_URL in the appropriate Vercel environment. Generate Prisma Client during installation and run reviewed migrations separately against the intended database. Bootstrap the first workspace through a trusted administrative environment. Use a separate database for previews. Never expose seed passwords or connection strings through NEXT_PUBLIC variables.
 
 The application is not ready for production sign-off until PostgreSQL integration, authorization and browser acceptance tests pass in staging.
+
+## Background worker
+
+Run npm run worker in a separate terminal alongside npm run dev. For production, host and supervise the worker separately from the Vercel web deployment. See [Phase 3 operations](docs/PHASE3_OPERATIONS.md).
