@@ -4,6 +4,16 @@
 
 The Next.js application writes events in the same transaction as deal changes. Run a separate persistent Node 24 worker against the same database using npm run worker. npm run worker:once drains currently available work and is useful for local checks. Scheduled retries require subsequent runs. A Vercel web deployment alone does not keep this worker running.
 
+## Vercel scheduled processing
+
+The protected GET /api/jobs/process endpoint runs a bounded batch of the same worker logic. Set CRON_SECRET in the Vercel Production environment to a random secret of at least 32 bytes. Generate one locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep it private. Redeploy after setting it. Vercel Cron sends it as a Bearer token. Requests without a matching secret return 401. Keep the existing database variables configured.
+
+Successful deal mutations also request a short post-response batch on the server. Durable jobs remain queued if that batch stops. Scheduled invocations handle retries, time-based alerts and FX refreshes even when nobody edits a deal.
+
+The included vercel.json schedules one invocation daily at 00:00 UTC for Hobby compatibility. This is insufficient for timely enrichment and notifications. For timely processing, run the supervised persistent worker on a separate host, or use a Vercel plan that supports frequent cron and change the schedule to `* * * * *`. A trusted external scheduler can also call the endpoint at a suitable interval with the Bearer secret. Configure only one scheduling approach unless deliberately testing concurrency. Serverless functions have duration and network limits, so use a supervised worker for large queues and enforce network egress restrictions on its host. Batches can leave work for later invocations.
+
+After deployment, inspect Vercel Cron invocations and Organization > Worker and FX status. Confirm pending events decline, FX refresh completes, and a test deal with a public domain receives an enrichment result. Publish a test workflow in a test workspace and verify its execution and notification. Check failures and dead letters before sign-off. Do not run test workflows against real deals without approval.
+
 Set DATABASE_URL and DIRECT_DATABASE_URL securely on the worker host. WORKER_CONCURRENCY defaults to 2 and is bounded to 1–8. WORKER_FX_ENABLED=false disables ECB refreshes. The worker scans open deals hourly, emits a daily health event and emits one approaching-close event per close date within seven days. Run at least one worker continuously for timely alerts and workflows. Multiple workers can claim work concurrently.
 
 ## Database rollout

@@ -17,7 +17,8 @@ async function main(){
  await db.organizationMember.createMany({data:[{organizationId:org.id,userId:user.id,role:'ADMIN'},{organizationId:other.id,userId:outsider.id,role:'ADMIN'}]})
  const p=await db.pipeline.create({data:{organizationId:org.id,name:'Default',isDefault:true}})
  const stage=await db.pipelineStage.create({data:{organizationId:org.id,pipelineId:p.id,name:'Open',stageType:'OPEN',defaultProbability:50,forecastCategory:'PIPELINE',orderIndex:0,rottingThresholdDays:7}})
- server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3228'],{env:{...process.env,DATABASE_URL:url,DIRECT_DATABASE_URL:url,APP_URL:origin,NODE_ENV:'production'},stdio:['ignore','pipe','pipe']})
+ const cronSecret='isolated-test-'+randomUUID()
+ server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3228'],{env:{...process.env,DATABASE_URL:url,DIRECT_DATABASE_URL:url,APP_URL:origin,NODE_ENV:'production',CRON_SECRET:cronSecret,WORKER_FX_ENABLED:'false'},stdio:['ignore','pipe','pipe']})
  let logs='';server.stdout.on('data',x=>logs+=x);server.stderr.on('data',x=>logs+=x)
  let ready=false
  for(let i=0;i<150;i++){if(server.exitCode!==null)throw Error(logs);try{await fetch(origin);ready=true;break}catch{}await new Promise(r=>setTimeout(r,200))}
@@ -39,7 +40,7 @@ async function main(){
  assert.equal(event.payload.rules[0].version,2)
  function worker(){
   return new Promise((resolve,reject)=>{
-   const child=spawn(process.execPath,['--experimental-strip-types','scripts/worker.cjs','--once'],{env:{...process.env,DATABASE_URL:url,DIRECT_DATABASE_URL:url,WORKER_FX_ENABLED:'false'},stdio:['ignore','pipe','pipe']})
+   const child=spawn(process.execPath,['--experimental-strip-types','scripts/worker-run.cjs','--once'],{env:{...process.env,DATABASE_URL:url,DIRECT_DATABASE_URL:url,WORKER_FX_ENABLED:'false'},stdio:['ignore','pipe','pipe']})
    let output='';child.stdout.on('data',x=>output+=x);child.stderr.on('data',x=>output+=x)
    const timer=setTimeout(()=>{child.kill();reject(Error('Worker timeout'))},60000)
    child.on('error',reject);child.on('exit',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Worker failed '+output))})
@@ -111,6 +112,12 @@ async function main(){
  const unarchive=await cmd({action:'restoreRevision',id,values:{revisionId:first.id,expectedVersion:8,idempotencyKey:randomUUID()}})
  assert.equal(unarchive.status,200,JSON.stringify(unarchive.json))
  assert.equal((await db.deal.findUniqueOrThrow({where:{id}})).archivedAt,null)
- console.log('Phase 3 PostgreSQL worker, replay, reporting and isolation checks passed')
+ const jobUrl=origin+'/api/jobs/process'
+ assert.equal((await fetch(jobUrl)).status,401)
+ assert.equal((await fetch(jobUrl,{headers:{authorization:'Bearer incorrect'}})).status,401)
+ const batch=await fetch(jobUrl,{headers:{authorization:'Bearer '+cronSecret}})
+ assert.equal(batch.status,200,await batch.clone().text())
+ assert.equal(typeof (await batch.json()).drained,'boolean')
+ console.log('Phase 3 PostgreSQL worker, scheduled endpoint, replay, reporting and isolation checks passed')
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(server)server.kill();await db.$disconnect()})

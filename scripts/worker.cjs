@@ -191,6 +191,26 @@ async function schedule() {
   cursor=rows.length===200?rows.at(-1).id:null
  }while(cursor)
 }
+// A bounded batch also runs in scheduled serverless invocations.
+async function runBatch({maxBatches=20,budgetMs=35000,scheduled=true}={}) {
+ const started=Date.now()
+ const concurrency=Math.max(1,Math.min(8,Number(process.env.WORKER_CONCURRENCY)||2))
+ if(scheduled) {
+  await refreshRates(db)
+  await schedule()
+ }
+ let batches=0
+ while(batches<maxBatches&&Date.now()-started<budgetMs) {
+  const results=await Promise.all(Array.from({length:concurrency},async()=>{
+   const e=await claimEvent();if(e)await processEvent(e)
+   const j=await claimCompany();if(j)await enrich(j)
+   return Number(Boolean(e))+Number(Boolean(j))
+  }))
+  batches++
+  if(!results.some(Boolean))return {batches,drained:true}
+ }
+ return {batches,drained:false}
+}
 async function main() {
  const concurrency=Math.max(1,Math.min(8,Number(process.env.WORKER_CONCURRENCY)||2))
  const once=process.argv.includes('--once')
@@ -209,5 +229,4 @@ async function main() {
   } else await sleep(1000)
  }while(!stop)
 }
-if(require.main===module) main().catch(e=>{console.error('Worker failed:',e.message);process.exitCode=1}).finally(()=>db.$disconnect())
-module.exports={riskReasons,matchesConditions,backoff}
+module.exports={riskReasons,matchesConditions,backoff,runBatch,main,disconnect:()=>db.$disconnect()}

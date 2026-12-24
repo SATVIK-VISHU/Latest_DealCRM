@@ -21,8 +21,8 @@
     "test:postgres:local": "node --env-file=.env scripts/verify-postgres.cjs",
     "test:phase2:ui": "node tests/phase2-ui.cjs",
     "test:phase2:local": "node --env-file=.env scripts/verify-phase2.cjs",
-    "worker": "node --env-file-if-exists=.env --experimental-strip-types scripts/worker.cjs",
-    "worker:once": "node --env-file-if-exists=.env --experimental-strip-types scripts/worker.cjs --once",
+    "worker": "node --env-file-if-exists=.env --experimental-strip-types scripts/worker-run.cjs",
+    "worker:once": "node --env-file-if-exists=.env --experimental-strip-types scripts/worker-run.cjs --once",
     "test:phase3": "node --experimental-strip-types tests/phase3-unit.cjs",
     "test:phase3:local": "node --env-file=.env scripts/verify-phase3.cjs",
     "test:phase3:ui": "node tests/phase3-ui.cjs"
