@@ -1,3 +1,3 @@
 'use strict'
 const {main,disconnect}=require('./worker.cjs')
-main().catch(e=>{console.error('Worker failed:',e.message);process.exitCode=1}).finally(disconnect)
+main().catch(()=>{console.error('Worker failed. Check the protected service diagnostics.');process.exitCode=1}).finally(disconnect)

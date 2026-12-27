@@ -1,17 +1,12 @@
-import { timingSafeEqual } from 'node:crypto'
 import { runBatch } from '@/scripts/worker.cjs'
+import { authorizedWorkerRequest } from '@/lib/security/worker-auth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET
-  const supplied = request.headers.get('authorization') || ''
-  const expected = secret ? `Bearer ${secret}` : ''
-  const a = Buffer.from(supplied)
-  const b = Buffer.from(expected)
-  if (!secret || a.length !== b.length || !timingSafeEqual(a, b)) {
+  if (!authorizedWorkerRequest(request)) {
     return new Response('Unauthorized', { status: 401, headers: { 'Cache-Control': 'no-store' } })
   }
   try {

@@ -352,12 +352,20 @@ async function runImport(){
  closeDrawer();await refresh()
  drawer('Import results','<p>'+count+' imported or previously imported.</p>'+errors.map(e=>'<div class="timeline">'+esc(e)+'</div>').join(''),'dismissNotification','Done')
 }
-async function exportCSV(){
+function exportCSV(){
+ const fields=[['name','Deal name'],['company','Company'],['amount','Amount'],['currency','Currency'],['pipeline','Pipeline'],['stage','Stage'],['owner','Owner'],['close','Close date'],['created','Created date'],['status','Status'],['forecast','Forecast'],['reportingCurrency','Reporting currency'],['convertedAmount','Reporting value'],['weightedConvertedAmount','Weighted value'],['description','Description'],['next','Next step'],...db.settings.fields.filter(f=>f.isActive).map(f=>['custom:'+f.id,f.label])]
+ drawer('Export deal fields',fields.map(([key,label])=>'<label class="field"><input type="checkbox" name="columns" value="'+esc(key)+'" checked> '+esc(label)+'</label>').join(''),'downloadDealCSV','Export')
+}
+async function downloadDealCSV(form){
  try{
-  const r=await fetch('/api/deals/export?'+filterQuery(),{cache:'no-store'})
+  const selected=new FormData(form).getAll('columns')
+  if(!selected.length){document.getElementById('formError').textContent='Select at least one field.';return}
+  const query=filterQuery();query.set('columns',selected.join(','))
+  const r=await fetch('/api/deals/export?'+query,{cache:'no-store'})
   if(!r.ok){const j=await r.json();throw Error(j.error||'Export failed')}
   const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='deals.csv';a.click();URL.revokeObjectURL(url)
- }catch(e){toast(e.message)}
+  closeDrawer()
+ }catch(e){document.getElementById('formError').textContent=e.message}
 }
 function viewForm(){
  drawer('Saved views',selectField('Load view','viewId','<option value="">Choose a view</option>'+selectOptions(db.views,undefined))+field('Save current view as','name')+field('Columns in order','columns',columns.join(','))+'<label><input name="shared" type="checkbox"> Shared with workspace</label>','saveView','Apply')

@@ -4,17 +4,14 @@ import { prisma } from '@/lib/db'
 import { hashPassword, verifyPassword, hashToken } from '@/lib/security/crypto'
 import { checkOrigin, context, createSession, setCookies, clearCookies, errorResponse, HttpError, throttle, publicContext, SESSION, ORG, requireCapability, assertGrantCeiling, canManage, auditData, roles, presetNames } from '@/lib/security/session'
 import { validateGrants, preset } from '@/lib/security/policy'
+import { readJsonBody } from '@/lib/security/body'
 const login=z.object({email:z.string().email().max(254),password:z.string().min(1).max(128)}).strict()
 const invite=z.object({email:z.string().email().max(254),profileId:z.string().uuid()}).strict()
 const profile=z.object({name:z.string().trim().min(1).max(100),grants:z.unknown(),id:z.string().uuid().optional(),version:z.number().int().positive().optional()}).strict()
 const member=z.object({userId:z.string().uuid(),profileId:z.string().uuid(),isActive:z.boolean(),teamIds:z.array(z.string().uuid()).max(100)}).strict()
 const team=z.object({name:z.string().trim().min(1).max(120),id:z.string().uuid().optional(),isActive:z.boolean().default(true)}).strict()
 type Params={params:Promise<{action:string[]}>}
-async function body(req:NextRequest) {
- const text=await req.text()
- if(text.length>20000) throw new HttpError(413,'Request too large')
- try{return JSON.parse(text)}catch{throw new HttpError(400,'Invalid request')}
-}
+async function body(req:NextRequest) { return readJsonBody(req, 20000) }
 function parse<T>(schema:z.ZodType<T>,data:unknown):T {
  const result=schema.safeParse(data)
  if(!result.success) throw new HttpError(400,'Invalid input')

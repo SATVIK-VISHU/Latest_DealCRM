@@ -24,7 +24,7 @@ async function main(){
   {organizationId:a.id,userId:admin.id,role:'ADMIN',profileId:ap.id},
   {organizationId:a.id,userId:viewer.id,role:'VIEWER',profileId:vp.id}
  ]})
- server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3217'],{env:{...process.env,DATABASE_URL:url,DIRECT_DATABASE_URL:url,APP_URL:origin,NODE_ENV:'production'},stdio:['ignore','pipe','pipe']})
+ server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3217'],{env:{...process.env,DATABASE_URL:url,DIRECT_DATABASE_URL:url,APP_URL:origin,NODE_ENV:'production',CRON_SECRET:'local-security-test-secret'},stdio:['ignore','pipe','pipe']})
  let logs='';server.stdout.on('data',x=>logs+=x);server.stderr.on('data',x=>logs+=x)
  let ready=false
  for(let i=0;i<100;i++){
@@ -33,6 +33,15 @@ async function main(){
   await new Promise(r=>setTimeout(r,200))
  }
  if(!ready)throw Error('Next startup timed out')
+ const live=await fetch(origin+'/api/health')
+ assert.equal(live.status,200)
+ assert.match(live.headers.get('content-security-policy'),/frame-ancestors 'none'/)
+ assert.equal(live.headers.get('x-content-type-options'),'nosniff')
+ assert.equal((await fetch(origin+'/api/health/ready')).status,401)
+ assert.equal((await fetch(origin+'/api/health/ready',{headers:{authorization:'Bearer wrong'}})).status,401)
+ const readiness=await fetch(origin+'/api/health/ready',{headers:{authorization:'Bearer local-security-test-secret'}})
+ assert.ok([200,503].includes(readiness.status))
+ assert.equal((await fetch(origin+'/api/jobs/process')).status,401)
  async function request(path,{body,cookie,originHeader=origin}={}){
   return fetch(origin+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'content-type':'application/json',origin:originHeader}),...(cookie?{cookie}:{})},body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'})
  }
@@ -43,6 +52,10 @@ async function main(){
  }
  assert.equal((await request('/api/state')).status,401)
  const ac=await signIn(admin.email),vc=await signIn(viewer.email)
+ const oversized=await request('/api/command',{cookie:ac,body:{action:'create',padding:'x'.repeat(100001)}})
+ assert.equal(oversized.status,413)
+ const wrongType=await fetch(origin+'/api/command',{method:'POST',headers:{origin,cookie:ac,'content-type':'text/plain'},body:'{}'})
+ assert.equal(wrongType.status,415)
  assert.equal((await request('/api/identity/admin',{cookie:ac})).status,200)
  assert.equal((await request('/api/identity/admin',{cookie:vc})).status,403)
  assert.equal((await request('/api/identity/team',{cookie:vc,body:{name:'Unauthorized'}})).status,403)

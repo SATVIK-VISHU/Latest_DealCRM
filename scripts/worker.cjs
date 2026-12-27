@@ -63,7 +63,7 @@ async function enrich(job) {
  } catch(e) {
   const dead=job.attempts>=MAX
   await db.$transaction(async tx=>{
-   const r=await tx.companyEnrichmentJob.updateMany({where:{id:job.id,leaseToken:job.leaseToken},data:{status:dead?'FAILED':'RETRYING',errorCode:'FETCH_FAILED',errorDetails:String(e.message).slice(0,200),availableAt:new Date(Date.now()+backoff(job.attempts)),leaseToken:null,leaseUntil:null,...(dead?{completedAt:new Date()}:{})}})
+   const r=await tx.companyEnrichmentJob.updateMany({where:{id:job.id,leaseToken:job.leaseToken},data:{status:dead?'FAILED':'RETRYING',errorCode:'FETCH_FAILED',errorDetails:'Website fetch or processing failed',availableAt:new Date(Date.now()+backoff(job.attempts)),leaseToken:null,leaseUntil:null,...(dead?{completedAt:new Date()}:{})}})
    if(r.count&&dead) {
     const latest=await tx.companyEnrichmentJob.findFirst({where:{organizationId:job.organizationId,companyId:job.companyId},orderBy:[{generation:'desc'},{createdAt:'desc'}]})
     if(latest?.id===job.id)await tx.company.updateMany({where:{id:job.companyId,organizationId:job.organizationId},data:{enrichmentStatus:'FAILED'}})
@@ -170,7 +170,7 @@ async function processEvent(event) {
    await tx.outboxEvent.update({where:{id:event.id},data:{status:'COMPLETED',processedAt:new Date(),leaseToken:null,leaseUntil:null}})
   },{timeout:30000})
  } catch(e) {
-  await db.outboxEvent.updateMany({where:{id:event.id,leaseToken:event.leaseToken},data:{status:event.attempts>=MAX?'DEAD':'PENDING',lastError:String(e.message).slice(0,200),availableAt:new Date(Date.now()+backoff(event.attempts)),leaseToken:null,leaseUntil:null}})
+  await db.outboxEvent.updateMany({where:{id:event.id,leaseToken:event.leaseToken},data:{status:event.attempts>=MAX?'DEAD':'PENDING',lastError:'Event processing failed',availableAt:new Date(Date.now()+backoff(event.attempts)),leaseToken:null,leaseUntil:null}})
  }
 }
 async function schedule() {
