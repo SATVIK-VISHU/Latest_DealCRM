@@ -1,0 +1,25 @@
+name: Release health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check production readiness
+        env:
+          HEALTH_READY_URL: https://latest-deal-crm.vercel.app/api/health/ready
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HEALTH_ALERT_WEBHOOK: ${{ secrets.HEALTH_ALERT_WEBHOOK }}
+        run: node scripts/check-release-health.cjs

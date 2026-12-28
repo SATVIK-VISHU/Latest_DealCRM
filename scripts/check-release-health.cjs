@@ -9,7 +9,11 @@ async function main() {
   try {
     const response = await fetch(target, { headers: { authorization: `Bearer ${secret}` }, redirect: 'error', signal: AbortSignal.timeout(15000) })
     if (!response.ok) failure = `Readiness returned HTTP ${response.status}`
-    else { console.log('Readiness check passed'); return }
+    else {
+      const body = await response.json()
+      if (body.status !== 'ok') failure = 'Readiness returned an unhealthy status'
+      else { console.log('Readiness check passed'); return }
+    }
   } catch { failure = 'Readiness endpoint unavailable' }
   console.error(failure)
   if (process.env.HEALTH_ALERT_WEBHOOK) {
