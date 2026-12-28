@@ -18,7 +18,7 @@ Request bodies are size limited and validated. Commands and exports have per-use
 1. Create an isolated staging Neon branch or database. Set its pooled `DATABASE_URL`, direct `DIRECT_DATABASE_URL` and matching `APP_URL` in the Vercel Preview environment. Keep production credentials out of previews and Git.
 2. Back up production and verify the restore procedure. Review migration SQL and compatibility with the previous application version. Run `npm run db:deploy` using the intended direct connection before releasing compatible code.
 3. Deploy the Next.js app to Vercel. Set `CRON_SECRET` to a random secret of at least 32 bytes. Set `APP_URL` to the exact HTTPS production origin. Redeploy after changing environment variables.
-4. Run a supervised worker using `npm run worker` on a managed container host. `Dockerfile.worker` provides a container image. Supply the database URLs as runtime secrets, configure restart on failure and restrict network egress. Avoid running both a continuous worker and a scheduler unless testing concurrent claims. Vercel Cron remains configured daily as a fallback unless removed from `vercel.json` for the chosen hosting design.
+4. For the initial release, use the daily Vercel Cron schedule. The owner accepts that queued work can wait until the next daily run to stay within the current free hosting setup. Verify a successful scheduled invocation after deployment. A supervised worker using `npm run worker` and `Dockerfile.worker` remains available for a future release if faster processing is needed. Configure restart on failure, runtime secrets and restricted network egress if hosting it.
 5. Run staging smoke checks for sign-in, scoped deal creation, stage changes, reporting, exports and worker processing. Obtain sign-off before promoting production.
 
 ## Monitoring
@@ -52,6 +52,6 @@ To test application rollback compatibility, set `PHASE4_ROLLBACK=yes` before the
 
 - Choose identity and invitation delivery providers. The current application supports password sign-in and invitation tokens.
 - Approve reporting currency, FX source, snapshot policy and any historical restatement.
-- Select worker hosting, backup retention, audit retention and incident contacts.
+- Initial worker hosting decision is daily Vercel Cron on the current plan. Confirm backup retention, audit retention and incident contacts before release.
 - Agree latency and availability targets. The rehearsal uses a provisional 1-second query p95 target.
 - Decide whether external CRM sync, attachments, private fields and expanded workflow actions belong in this release.
