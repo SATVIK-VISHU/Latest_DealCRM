@@ -34,3 +34,6 @@ The application is not ready for production sign-off until PostgreSQL integratio
 ## Background worker
 
 Run npm run worker in a separate terminal alongside npm run dev. For production, host and supervise the worker separately from the Vercel web deployment. See [Phase 3 operations](docs/PHASE3_OPERATIONS.md).
+# Phase 4 release checks
+
+See [Release security and operations](docs/PHASE4_RELEASE.md) and [Product acceptance](docs/PHASE4_ACCEPTANCE.md) for verification commands, deployment steps and remaining sign-off items.

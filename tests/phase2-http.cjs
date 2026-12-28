@@ -37,6 +37,7 @@ async function main(){
  const values={name:'Decimal deal',company:{name:'Acme',domain:'www.example.com'},pipelineId:p.id,stageId:stages[0].id,amount:'12345.6789',currency:'USD',idempotencyKey:randomUUID()}
  const [a,b]=await Promise.all([command({action:'create',values}),command({action:'create',values:{...values,name:'Second deal',idempotencyKey:randomUUID()}})])
  assert.equal(a.status,200,JSON.stringify(a.json));assert.equal(b.status,200,JSON.stringify(b.json))
+ if(process.env.PHASE4_CAPTURE==='yes') await require('../scripts/phase4-screenshots.cjs').capture(origin,cookie)
  assert.equal(await db.company.count({where:{organizationId:org.id,normalizedDomain:'example.com'}}),1)
  const replay=await command({action:'create',values});assert.equal(replay.json.id,a.json.id)
  const id=a.json.id
@@ -59,6 +60,7 @@ async function main(){
  assert.equal(state.json.totals.reduce((n,g)=>n+g.count,0),1)
  const board=await req('/api/state?pipeline='+p.id+'&stage='+stages[0].id,undefined,cookie)
  assert.equal(board.json.deals.length,1)
+ await db.organization.update({where:{id:org.id},data:{enabledCurrencies:['USD','EUR']}})
  const unsupported=await command({action:'create',values:{...values,currency:'EUR',idempotencyKey:randomUUID()}})
  assert.equal(unsupported.status,400)
  const rate=await command({action:'rate',values:{base:'EUR',quote:'USD',rate:'1.12345678',effectiveAt:new Date().toISOString()}})
@@ -73,6 +75,10 @@ async function main(){
  assert.equal((await command({action:'pipeline',values:pipelineValues})).status,409)
  const field=await command({action:'field',values:{key:'priority',label:'Priority',type:'TEXT'}});assert.equal(field.status,200)
  const custom=await command({action:'create',values:{...values,customFields:{[field.json.id]:'High'},idempotencyKey:randomUUID()}});assert.equal(custom.status,200)
+ const csv=await fetch(origin+'/api/deals/export?columns=name,custom:'+field.json.id,{headers:{cookie}})
+ assert.equal(csv.status,200)
+ const csvText=await csv.text();assert.match(csvText,/"Priority"/);assert.match(csvText,/"High"/)
+ assert.equal((await fetch(origin+'/api/deals/export?columns=passwordHash',{headers:{cookie}})).status,400)
  const required=await command({action:'field',values:{id:field.json.id,key:'priority',label:'Priority',type:'TEXT',required:true}});assert.equal(required.status,409)
  const second=await command({action:'pipeline',values:{name:'Expansion',isDefault:false,isArchived:false,teamIds:[],stages:stageInput.map(({id,...s})=>s)}});assert.equal(second.status,200)
  const secondStage=await db.pipelineStage.findFirstOrThrow({where:{pipelineId:second.json.id,stageType:'OPEN'}})

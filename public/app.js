@@ -50,6 +50,30 @@ function toggleRail(){
 }
 function drawer(title,body,submit,label='Save'){previousFocus=document.activeElement;document.querySelector('.shell')?.setAttribute('inert','');document.getElementById('overlay').innerHTML='<div class="shade"><form class="drawer" role="dialog" aria-modal="true" aria-label="'+esc(title)+'" onsubmit="event.preventDefault();'+submit+'(this)"><div class="drawerhead"><h2>'+esc(title)+'</h2><button type="button" class="iconbtn" aria-label="Close" onclick="closeDrawer()">'+I('close')+'</button></div><div class="formbody">'+body+'<div class="error" id="formError"></div></div><div class="drawerfoot"><button type="button" onclick="closeDrawer()">Cancel</button><button class="primary" type="submit">'+label+'</button></div></form></div>';document.querySelector('.formbody input,.formbody select,.formbody textarea')?.focus()}
 const field=(label,name,value='',type='text',required=false)=>'<label class="field">'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(required?'required':'')+'></label>';
+// Keep native validation and provide a persistent, screen-reader-associated message.
+let validationMessageId=0;
+document.addEventListener('invalid',event=>{
+ const input=event.target;
+ if(!input.closest('.drawer'))return;
+ const label=input.closest('label');
+ if(!label||input.dataset.validationMessage)return;
+ const message=document.createElement('span');
+ message.id='validation-message-'+(++validationMessageId);
+ message.className='field-error';
+ message.textContent=input.validity.valueMissing?'This field is required.':input.validationMessage;
+ label.insertAdjacentElement('afterend',message);
+ input.dataset.validationMessage=message.id;
+ input.setAttribute('aria-invalid','true');
+ input.setAttribute('aria-describedby',[(input.getAttribute('aria-describedby')||''),message.id].filter(Boolean).join(' '));
+},true);
+document.addEventListener('input',event=>{
+ const input=event.target,id=input.dataset?.validationMessage;
+ if(!id||!input.validity?.valid)return;
+ document.getElementById(id)?.remove();
+ const remaining=(input.getAttribute('aria-describedby')||'').split(' ').filter(v=>v&&v!==id);
+ if(remaining.length)input.setAttribute('aria-describedby',remaining.join(' '));else input.removeAttribute('aria-describedby');
+ input.removeAttribute('aria-invalid');delete input.dataset.validationMessage;
+});
 function dealForm(id){let d=db.deals.find(d=>d.id===id)||{};drawer(id?'Edit deal':'Create deal',field('Deal name *','name',d.name,'text',true)+field('Company *','company',d.company,'text',true)+field('Amount (USD) *','amount',d.amount??'','number',true)+'<label class="field">Stage<select name="stage">'+db.stages.map((s,i)=>'<option value="'+i+'" '+(i===(d.stage??0)?'selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label>'+field('Owner','owner',d.owner||'Satvik Srivastava','text',true)+field('Estimated close date','close',d.close,'date')+field('Next step','next',d.next),id?'saveEdit':'saveDeal');window.editId=id}
 async function saveDeal(f){try{let values=Object.fromEntries(new FormData(f));values.stage=+values.stage;await command({action:window.editId?'update':'create',id:window.editId,values});closeDrawer();render();toast('Deal saved')}catch(e){document.getElementById('formError').textContent=e.message}}
 const saveEdit=saveDeal;
